@@ -26,8 +26,29 @@ const typeByMove = new Map(Object.entries(moveTypes).flatMap(([type, moves], ind
 
 const leagueExtras = ['KiraGO', 'ÁmbarGO', 'CiroGO', 'DunaGO', 'EcoGO', 'FaroGO', 'GaiaGO', 'HugoGO', 'IrisGO', 'JadeGO', 'KaiGO', 'LuzGO'];
 
+const reportingInstructions = 'Graben la pantalla durante cada combate. Al terminar el encuentro, envíen el marcador y el video a Ronny Martinez, administrador de la comunidad Emerald City.';
+
+function buildPreviewBracket(trainers: string[]) {
+  const size = 2 ** Math.ceil(Math.log2(trainers.length));
+  let seeds = [1, 2];
+  for (let roundSize = 4; roundSize <= size; roundSize *= 2) {
+    seeds = seeds.flatMap(seed => [seed, roundSize + 1 - seed]);
+  }
+  const slots = seeds.map(seed => trainers[seed - 1]);
+  return [slots.slice(0, size / 2), slots.slice(size / 2)].map(half => {
+    const rounds = [half.map(trainer => trainer ?? 'Pase libre')];
+    let remaining = half;
+    while (remaining.length > 1) {
+      // Winners are illustrative until the preview is connected to tournament results.
+      remaining = remaining.filter((_, index) => index % 2 === 0).map((trainer, index) => trainer ?? remaining[index * 2 + 1]);
+      rounds.push(remaining);
+    }
+    return rounds;
+  });
+}
+
 const leagues = [
-  { name: 'Liga Súper', limit: 'Hasta 1.500 PC', players: ['LunaGO', 'NicoGO', 'SolGO', 'MikaGO'], team: [
+  { name: 'Liga Súper', extraCount: 4, limit: 'Hasta 1.500 PC', players: ['LunaGO', 'NicoGO', 'SolGO', 'MikaGO'], team: [
     [260, 'Swampert', 1498, 'Oscuro', 'Disparo Lodo · Hidrocañón · Terremoto'],
     [184, 'Azumarill', 1499, '', 'Burbuja · Rayo Hielo · Carantoña'],
     [227, 'Skarmory', 1496, '', 'Ala de Acero · Ataque Aéreo · Pájaro Osado'],
@@ -35,7 +56,7 @@ const leagues = [
     [302, 'Sableye', 1494, 'Purificado', 'Garra Umbría · Juego Sucio · Retribución'],
     [334, 'Altaria', 1495, '', 'Dragoaliento · Ataque Aéreo · Fuerza Lunar'],
   ] },
-  { name: 'Liga Ultra', limit: 'Hasta 2.500 PC', players: ['RíoGO', 'VegaGO', 'LeoGO', 'NubeGO'], team: [
+  { name: 'Liga Ultra', extraCount: 2, limit: 'Hasta 2.500 PC', players: ['RíoGO', 'VegaGO', 'LeoGO', 'NubeGO'], team: [
     [260, 'Swampert', 2497, 'Oscuro', 'Disparo Lodo · Hidrocañón'],
     [488, 'Cresselia', 2493, '', 'Psicocorte · Hierba Lazo'],
     [6, 'Charizard', 2498, '', 'Ataque Ala · Anillo Ígneo'],
@@ -43,7 +64,7 @@ const leagues = [
     [663, 'Talonflame', 2499, '', 'Calcinación · Nitrocarga'],
     [359, 'Absol', 2490, '', 'Alarido · Pulso Umbrío'],
   ] },
-  { name: 'Liga Máster', limit: 'Sin tope de PC', players: ['VeraGO', 'AtlasGO', 'ZetaGO', 'NoaGO'], team: [
+  { name: 'Liga Máster', extraCount: 8, limit: 'Sin tope de PC', players: ['VeraGO', 'AtlasGO', 'ZetaGO', 'NoaGO'], team: [
     [149, 'Dragonite', 4119, 'Oscuro', 'Dragoaliento · Garra Dragón'],
     [376, 'Metagross', 4286, '', 'Puño Bala · Puño Meteoro'],
     [483, 'Dialga', 4565, '', 'Dragoaliento · Cabeza de Hierro'],
@@ -74,15 +95,23 @@ const leagues = [
       ))}
     </div>
 
-    {leagues.map(({ name, limit, players: [first, second, third, fourth], team }, index) => {
-      const [a, b, c, d, e, f, g, h, i, j, k, l] = leagueExtras;
-      const halves = [
-        [[first, a, e, f, third, b, g, h], [first, e, third, g], [first, third], [first]],
-        [[second, c, i, j, fourth, d, k, l], [second, i, fourth, k], [second, fourth], [second]],
-      ];
-      const columns = [38, 202, 340, 470, 704, 828, 958, 1102];
-      const positions = [[102, 164, 226, 288, 350, 412, 474, 536], [133, 257, 381, 505], [195, 443], [319]];
-      const widths = [140, 114, 106, 106];
+    {leagues.map(({ name, limit, players, extraCount, team }, index) => {
+      const trainers = [...players, ...leagueExtras.slice(0, extraCount)];
+      const halves = buildPreviewBracket(trainers);
+      const first = halves[0].at(-1)?.[0];
+      const second = halves[1].at(-1)?.[0];
+      const rounds = halves[0].length;
+      const width = 138;
+      const columnStep = 166;
+      const center = rounds * columnStep + 38;
+      const chartWidth = center * 2;
+      const chartHeight = 174 + halves[0][0].length * 56;
+      const column = (side: number, round: number) => side === 0
+        ? 24 + round * columnStep
+        : chartWidth - 24 - width - round * columnStep;
+      const row = (round: number, index: number) => 110 + ((index + 0.5) * 2 ** round - 0.5) * 56;
+      const message = `¡Hola! ¿Cuándo jugamos nuestro encuentro de la Copa Esmeralda (${name})? ${reportingInstructions}`;
+      const whatsapp = `https://wa.me/?text=${encodeURIComponent(message)}`;
       return (
       <div data-panel={index} hidden={index !== 0} class="space-y-8">
         <section class="rounded-2xl border border-emerald-500/25 bg-zinc-900/80 p-5 sm:p-7">
@@ -94,45 +123,47 @@ const leagues = [
             <button type="button" data-export data-name={name} class="rounded-xl border border-emerald-500/40 px-4 py-2 font-bold text-emerald-300 hover:bg-emerald-500/10">Descargar clasificación (PNG)</button>
           </div>
           <div class="mt-5 overflow-x-auto rounded-xl focus-visible:outline focus-visible:outline-emerald-400" tabindex="0" aria-label="Cuadro desplazable de eliminatorias">
-            <svg data-bracket xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 638" width="1280" height="638" class="h-auto w-full min-w-[980px]" role="img" aria-label={name + ': cuadro de 16 entrenadores de ejemplo. Final: ' + first + ' contra ' + second + '. Podio por definir.'}>
-              <rect width="1280" height="638" rx="16" fill="#091713" />
-              <text x="640" y="39" fill="#a7f3d0" text-anchor="middle" font-family="system-ui" font-size="23" font-weight="800">COPA ESMERALDA · {name.toUpperCase()}</text>
-              <text x="640" y="66" fill="#cbd5d1" text-anchor="middle" font-family="system-ui" font-size="15">16 JUGADORES · CUADRO DE EJEMPLO</text>
+            <svg data-bracket xmlns="http://www.w3.org/2000/svg" viewBox={`0 0 ${chartWidth} ${chartHeight}`} width={chartWidth} height={chartHeight} class="h-auto w-full" style={`min-width:${chartWidth * 0.8}px`} role="img" aria-label={name + ': cuadro de ' + trainers.length + ' entrenadores de ejemplo. Final: ' + first + ' contra ' + second + '. Podio por definir.'}>
+              <rect width={chartWidth} height={chartHeight} rx="16" fill="#091713" />
+              <text x={center} y="39" fill="#a7f3d0" text-anchor="middle" font-family="system-ui" font-size="23" font-weight="800">COPA ESMERALDA · {name.toUpperCase()}</text>
+              <text x={center} y="66" fill="#cbd5d1" text-anchor="middle" font-family="system-ui" font-size="15">{trainers.length} JUGADORES · CUADRO DE EJEMPLO</text>
               {halves.map((rounds, side) => rounds.map((trainers, round) => {
-                const x = columns[side === 0 ? round : 7 - round];
-                const width = widths[round];
-                const label = ['Octavos', 'Cuartos', 'Semifinal', 'Finalista'][round];
+                const x = column(side, round);
+                const remainingRounds = rounds - 1 - round;
+                const label = ['Finalista', 'Semifinal', 'Cuartos', 'Octavos'][remainingRounds] ?? `Ronda ${round + 1}`;
                 return (
                   <g font-family="system-ui">
                     <text x={x + width / 2} y="92" text-anchor="middle" font-size="14" fill="#b6c9c0">{label}</text>
                     {trainers.map((trainer, index) => {
-                      const y = positions[round][index];
+                      const y = row(round, index);
                       const fromX = side === 0 ? x + width : x;
-                      const nextColumn = columns[side === 0 ? round + 1 : 6 - round];
-                      const endX = round === 3 ? 640 : side === 0 ? nextColumn : nextColumn + widths[round + 1];
-                      const endY = round === 3 ? y + 16 : positions[round + 1][Math.floor(index / 2)] + 16;
+                      const isFinalist = round === rounds - 1;
+                      const nextColumn = column(side, round + 1);
+                      const endX = isFinalist ? center : nextColumn + (side === 0 ? 0 : width);
+                      const endY = isFinalist ? y + 16 : row(round + 1, Math.floor(index / 2)) + 16;
                       const middleX = (fromX + endX) / 2;
                       return (
                         <g>
                           <path d={`M ${fromX} ${y + 16} H ${middleX} V ${endY} H ${endX}`} fill="none" stroke="#6da78f" stroke-width="1.5" />
-                          <rect x={x} y={y} width={width} height="32" rx="6" fill={round === 3 ? '#174c38' : '#142b23'} stroke="#386b57" />
-                          <text x={x + width / 2} y={y + 21} text-anchor="middle" fill="#f4f4f5" font-size="15" font-weight={round === 3 ? '750' : '550'}>{trainer}</text>
+                          <rect x={x} y={y} width={width} height="32" rx="6" fill={isFinalist ? '#174c38' : '#142b23'} stroke="#386b57" />
+                          <text x={x + width / 2} y={y + 21} text-anchor="middle" fill="#f4f4f5" font-size="15" font-weight={isFinalist ? '750' : '550'}>{trainer}</text>
                         </g>
                       );
                     })}
                   </g>
                 );
               }))}
-              <rect x="600" y="307" width="80" height="56" rx="9" fill="#164535" stroke="#6ee7b7" />
-              <text x="640" y="340" text-anchor="middle" font-family="system-ui" fill="#a7f3d0" font-size="17" font-weight="800">FINAL</text>
+              <rect x={center - 40} y={row(rounds - 1, 0) - 12} width="80" height="56" rx="9" fill="#164535" stroke="#6ee7b7" />
+              <text x={center} y={row(rounds - 1, 0) + 21} text-anchor="middle" font-family="system-ui" fill="#a7f3d0" font-size="17" font-weight="800">FINAL</text>
               {['1.er lugar', '2.º lugar', '3.er lugar'].map((label, index) => (
                 <g font-family="system-ui" text-anchor="middle">
-                  <text x={416 + index * 224} y="592" font-size="16" font-weight="800" fill={['#fcd777', '#d1dae1', '#f7b48b'][index]}>{label}</text>
-                  <text x={416 + index * 224} y="614" font-size="15" fill="#e4e4e7">Por definir</text>
+                  <text x={center + (index - 1) * 192} y={chartHeight - 46} font-size="16" font-weight="800" fill={['#fcd777', '#d1dae1', '#f7b48b'][index]}>{label}</text>
+                  <text x={center + (index - 1) * 192} y={chartHeight - 24} font-size="15" fill="#e4e4e7">Por definir</text>
                 </g>
               ))}
             </svg>
           </div>
+          <p class="mt-3 text-sm text-zinc-300">Eliminación directa al mejor de tres. Registra seis Pokémon y elige tres de tu equipo registrado por combate. Si faltan jugadores para completar el cuadro, se asignan pases libres en la primera ronda. El tercer lugar se decide en un encuentro entre los semifinalistas eliminados.</p>
           <p data-export-error hidden class="mt-2 text-sm text-red-300" role="alert">No se pudo descargar la imagen. Intenta de nuevo.</p>
         </section>
 
@@ -164,7 +195,9 @@ const leagues = [
         </section>
         <section class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-500/25 bg-zinc-900 p-5">
           <div><h2 class="font-black text-emerald-300">Próximo encuentro de ejemplo</h2><p>Final · {first} vs. {second}</p></div>
-          <button type="button" disabled class="rounded-xl border border-emerald-500/40 px-4 py-2 font-bold text-emerald-200 opacity-60">Coordinar por WhatsApp</button>
+          <p class="basis-full text-sm text-zinc-300">{reportingInstructions}</p>
+          <a href={whatsapp} target="_blank" rel="noopener noreferrer" class="rounded-xl border border-emerald-500/40 px-4 py-2 font-bold text-emerald-200 hover:bg-emerald-500/10">Coordinar por WhatsApp</a>
+          <p class="text-sm text-zinc-400">En esta vista de ejemplo, selecciona tú al destinatario en WhatsApp.</p>
         </section>
       </div>
       );
@@ -194,7 +227,7 @@ const leagues = [
   preview?.querySelectorAll<HTMLButtonElement>('[data-export]').forEach(button => {
     button.addEventListener('click', async () => {
       const panel = button.closest('section');
-      const bracket = panel?.querySelector('svg[data-bracket]');
+      const bracket = panel?.querySelector<SVGSVGElement>('svg[data-bracket]');
       const error = panel?.querySelector<HTMLElement>('[data-export-error]');
       if (!bracket || !error) return;
 
@@ -207,8 +240,8 @@ const leagues = [
         image.src = url;
         await image.decode();
         const canvas = document.createElement('canvas');
-        canvas.width = 2560;
-        canvas.height = 1276;
+        canvas.width = bracket.viewBox.baseVal.width * 2;
+        canvas.height = bracket.viewBox.baseVal.height * 2;
         const context = canvas.getContext('2d');
         if (!context) throw new Error('Canvas no disponible');
         context.drawImage(image, 0, 0, canvas.width, canvas.height);
