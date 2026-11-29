@@ -44,6 +44,12 @@ export default async function handler(req, res) {
 
   try {
     if (req.method === 'GET') {
+      if (req.query?.anuncio === '1') {
+        const rows = await run(sql => sql.query(
+          `SELECT data->>'title' AS titulo FROM pvp_torneos WHERE activo AND data->>'phase' = 'open'`,
+        ));
+        return res.status(200).json({ torneo: rows[0] ?? null });
+      }
       if (req.query?.publico === '1') {
         return res.status(200).json({ torneo: publicState(await activeTournament()) });
       }

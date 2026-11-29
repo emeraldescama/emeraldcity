@@ -61,6 +61,7 @@ const SCHEMA = [
   // Cumpleaños (día y mes, sin año) y Pokémon favorito, para el flyer de cumpleaños
   `ALTER TABLE miembros ADD COLUMN IF NOT EXISTS cumple_dia integer`,
   `ALTER TABLE miembros ADD COLUMN IF NOT EXISTS cumple_mes integer`,
+  `ALTER TABLE miembros ADD COLUMN IF NOT EXISTS cumple_privado boolean NOT NULL DEFAULT false`,
   `ALTER TABLE miembros ADD COLUMN IF NOT EXISTS pokemon integer`,
   // Limpia ciudades que en realidad eran el enlace de Drive de la captura (importaciones viejas)
   `UPDATE miembros SET ciudad = '' WHERE ciudad ~* '^https?://'`,
@@ -239,7 +240,9 @@ export async function run(query) {
 }
 
 const COLUMNS = `id, fecha, entrenador, nombre, ciudad, codigo, campfire, campfire_nombre, edad, telefono, contacto,
-  mostrar, bienvenida, origen, captura IS NOT NULL AS tiene_captura, cumple_dia, cumple_mes, pokemon,
+  mostrar, bienvenida, origen, captura IS NOT NULL AS tiene_captura,
+  CASE WHEN NOT cumple_privado THEN cumple_dia END AS cumple_dia,
+  CASE WHEN NOT cumple_privado THEN cumple_mes END AS cumple_mes, pokemon,
   (SELECT c.avatar FROM cuentas c WHERE c.miembro_id = miembros.id) AS cuenta_avatar,
   (SELECT c.shiny FROM cuentas c WHERE c.miembro_id = miembros.id) AS cuenta_shiny`;
 
@@ -319,8 +322,8 @@ export async function addMember(registro, captura) {
   const rows = await run((sql) =>
     sql.query(
       `INSERT INTO miembros (id, entrenador, nombre, ciudad, codigo, campfire, campfire_nombre, edad, telefono, contacto, mostrar, origen, captura,
-         cumple_dia, cumple_mes, pokemon)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'web', $12, $13, $14, $15)
+         cumple_dia, cumple_mes, pokemon, cumple_privado)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'web', $12, $13, $14, $15, $16)
        ON CONFLICT (codigo) DO NOTHING
        RETURNING ${COLUMNS}`,
       [
@@ -339,6 +342,7 @@ export async function addMember(registro, captura) {
         registro.cumpleDia,
         registro.cumpleMes,
         registro.pokemon,
+        registro.cumplePrivado,
       ],
     ),
   );
@@ -415,7 +419,7 @@ export async function importMembers(list) {
          ),
          cambios AS (
            SELECT DISTINCT ON (m.id) m.id, t.dia, t.mes, t.pokemon,
-                  (m.cumple_dia IS NULL AND t.dia IS NOT NULL) AS pone_cumple,
+                  (NOT m.cumple_privado AND m.cumple_dia IS NULL AND t.dia IS NOT NULL) AS pone_cumple,
                   (m.pokemon IS NULL AND t.pokemon IS NOT NULL) AS pone_pokemon
            FROM miembros m JOIN t ON m.codigo = t.codigo OR (t.codigo IS NULL AND lower(m.entrenador) = lower(t.entrenador))
            ORDER BY m.id, coalesce(m.codigo = t.codigo, false) DESC

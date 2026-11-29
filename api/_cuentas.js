@@ -305,7 +305,7 @@ export async function ensureBirthdays() {
   await run(async (sql) => {
     const members = await sql.query(
       `SELECT id, entrenador FROM miembros
-       WHERE entrenador <> '' AND ((cumple_mes = $1 AND cumple_dia = $2) OR ($3::boolean AND cumple_mes = 2 AND cumple_dia = 29))`,
+       WHERE NOT cumple_privado AND entrenador <> '' AND ((cumple_mes = $1 AND cumple_dia = $2) OR ($3::boolean AND cumple_mes = 2 AND cumple_dia = 29))`,
       [month, day, alsoFeb29],
     );
     for (const member of members) {
@@ -627,7 +627,7 @@ export async function birthdaysToday() {
     sql.query(
       `SELECT t.id AS tema, t.cumple_fecha, m.entrenador, m.codigo, m.mostrar, coalesce(c.avatar, m.pokemon) AS pokemon, c.shiny
        FROM foro_temas t JOIN miembros m ON m.id = t.cumple_miembro LEFT JOIN cuentas c ON c.miembro_id = m.id
-       WHERE t.cumple_fecha = $1 ORDER BY lower(m.entrenador)`,
+       WHERE t.cumple_fecha = $1 AND NOT m.cumple_privado ORDER BY lower(m.entrenador)`,
       [caracasToday()],
     ),
   );

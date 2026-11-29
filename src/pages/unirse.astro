@@ -194,8 +194,12 @@ const tipClass = 'rounded-xl bg-emerald-500/5 border border-emerald-500/20 p-4 t
         </div>
 
         <fieldset>
-          <legend class={labelClass}>Tu cumpleaños</legend>
-          <div class="flex gap-3 max-w-sm">
+          <legend class={labelClass}>Tu cumpleaños <span class="font-normal text-zinc-400">(opcional)</span></legend>
+          <label class="flex items-start gap-2 text-sm text-zinc-200">
+            <input id="cumple-privado" type="checkbox" checked aria-controls="cumple-fecha" class="mt-1 accent-emerald-400" />
+            <span>Prefiero mantener mi cumpleaños privado y no recibir felicitaciones.</span>
+          </label>
+          <div id="cumple-fecha" class="mt-3 hidden flex gap-3 max-w-sm">
             <label for="cumple-dia" class="sr-only">Día</label>
             <select id="cumple-dia" class={inputClass}>
               <option value="">Día</option>
@@ -207,7 +211,7 @@ const tipClass = 'rounded-xl bg-emerald-500/5 border border-emerald-500/20 p-4 t
               {months.map((month, i) => <option value={i + 1}>{month}</option>)}
             </select>
           </div>
-          <p class={helpClass}>Ese día te felicitamos con tu propio flyer en el foro 🎂</p>
+          <p class={helpClass}>Si quieres que te felicitemos en el foro, desmarca la casilla e indica el día y el mes.</p>
         </fieldset>
 
         <div>

@@ -75,7 +75,7 @@ function stepProblem(): { message: string; field?: HTMLElement } | null {
     }
   }
   if (step === 4 && ageTooLow()) return { message: 'La comunidad admite personas desde los 16 años.' };
-  if (step === 4) {
+  if (step === 4 && !$<HTMLInputElement>('cumple-privado').checked) {
     const day = Number($<HTMLSelectElement>('cumple-dia').value);
     const month = Number($<HTMLSelectElement>('cumple-mes').value);
     if (!day || !month) return { message: 'Cuéntanos qué día es tu cumpleaños.', field: $(day ? 'cumple-mes' : 'cumple-dia') };
@@ -131,8 +131,9 @@ async function submit() {
         campfire,
         campfireNombre: campfire ? $<HTMLInputElement>('campfire-nombre').value : '',
         edad: Number($<HTMLInputElement>('edad').value),
-        cumpleDia: Number($<HTMLSelectElement>('cumple-dia').value),
-        cumpleMes: Number($<HTMLSelectElement>('cumple-mes').value),
+        cumplePrivado: $<HTMLInputElement>('cumple-privado').checked,
+        cumpleDia: $<HTMLInputElement>('cumple-privado').checked ? null : $<HTMLSelectElement>('cumple-dia').value,
+        cumpleMes: $<HTMLInputElement>('cumple-privado').checked ? null : $<HTMLSelectElement>('cumple-mes').value,
         pokemon,
         captura: screenshot,
       }),
@@ -179,6 +180,15 @@ export function initRegistro() {
     render();
   });
   $('captura').addEventListener('change', onScreenshot);
+  const birthdayPrivacy = $<HTMLInputElement>('cumple-privado');
+  const showBirthdayFields = () => {
+    const privateBirthday = birthdayPrivacy.checked;
+    $('cumple-fecha').classList.toggle('hidden', privateBirthday);
+    $<HTMLSelectElement>('cumple-dia').disabled = privateBirthday;
+    $<HTMLSelectElement>('cumple-mes').disabled = privateBirthday;
+  };
+  birthdayPrivacy.addEventListener('change', showBirthdayFields);
+  showBirthdayFields();
   // Las sugerencias de Pokémon se cargan cuando la persona llega a ese campo
   $('pokemon-favorito').addEventListener('focus', () => setupPokemonInput($('lista-pokemon') as HTMLDataListElement), { once: true });
   // El aviso de un campo pendiente desaparece en cuanto la persona lo corrige

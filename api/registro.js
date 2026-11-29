@@ -32,8 +32,9 @@ function validate(body) {
   if (bytes.length > MAX_SCREENSHOT_BYTES) throw new FormError('La captura es demasiado pesada.');
   if (bytes[0] !== 0xff || bytes[1] !== 0xd8) throw new FormError('La captura no es una imagen válida.');
 
-  const { cumpleDia, cumpleMes } = validBirthday(body.cumpleDia, body.cumpleMes);
-  if (cumpleDia === null) throw new FormError('Cuéntanos qué día es tu cumpleaños.');
+  const birthday = body.cumplePrivado === true
+    ? { cumpleDia: null, cumpleMes: null }
+    : validBirthday(body.cumpleDia, body.cumpleMes);
 
   const telefono = normalizePhone(body.telefono);
   if (!telefono) throw new FormError('El número de WhatsApp no es válido. Escríbelo con el código de área, por ejemplo 0412 1234567.');
@@ -49,8 +50,8 @@ function validate(body) {
     campfireNombre: campfire ? text(body.campfireNombre, 'Nombre en Campfire', 30) : '',
     edad,
     mostrarEnAmigos: body.mostrarEnAmigos === true,
-    cumpleDia,
-    cumpleMes,
+    ...birthday,
+    cumplePrivado: birthday.cumpleDia === null,
     pokemon: validPokemon(body.pokemon),
     captura,
   };

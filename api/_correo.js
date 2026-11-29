@@ -44,7 +44,7 @@ async function todaysBirthdays(today) {
     sql.query(
       `SELECT t.id AS tema, m.entrenador, m.nombre, m.ciudad, m.codigo, m.telefono, m.mostrar, coalesce(c.avatar, m.pokemon) AS pokemon, c.shiny
        FROM foro_temas t JOIN miembros m ON m.id = t.cumple_miembro LEFT JOIN cuentas c ON c.miembro_id = m.id
-       WHERE t.cumple_fecha = $1 ORDER BY lower(m.entrenador)`,
+       WHERE t.cumple_fecha = $1 AND NOT m.cumple_privado ORDER BY lower(m.entrenador)`,
       [today],
     ),
   );

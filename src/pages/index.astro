@@ -42,6 +42,37 @@ const shortcuts = [
   <!-- Cumpleaños de hoy: lo primero que se ve, solo los días en que alguien cumple -->
   <BirthdayBanner />
 
+  <aside id="pvp-home-notice" hidden class="mx-auto max-w-7xl px-4 pt-5 sm:px-6 lg:px-8">
+    <div class="glass-card flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-emerald-500/40 px-5 py-4">
+      <div>
+        <p class="font-black uppercase text-emerald-300">¡Únete al torneo PvP! Ya iniciaron las inscripciones</p>
+        <p id="pvp-home-title" class="mt-1 text-sm text-zinc-300"></p>
+      </div>
+      <a href="/torneos-pvp" class="rounded-xl bg-emerald-400 px-4 py-2 font-black text-zinc-950 hover:bg-emerald-300">Ver torneo e inscribirme</a>
+    </div>
+  </aside>
+
+  <script>
+    const notice = document.querySelector<HTMLElement>('#pvp-home-notice');
+    const title = document.querySelector('#pvp-home-title');
+    async function updateTournamentNotice() {
+      if (!notice || !title) return;
+      try {
+        const response = await fetch('/api/torneos-pvp?anuncio=1', { cache: 'no-store' });
+        if (!response.ok) return;
+        const { torneo } = await response.json();
+        title.textContent = torneo?.titulo ?? '';
+        notice.hidden = !torneo;
+      } catch {
+        // Inicio sigue disponible si falla el servicio de torneos.
+      }
+    }
+    void updateTournamentNotice();
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) void updateTournamentNotice();
+    });
+  </script>
+
   <!-- 1. Quiénes somos y botón para unirse -->
   <AboutCommunity />
 
