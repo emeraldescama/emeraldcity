@@ -18,7 +18,19 @@ type League = keyof typeof leagues;
 type Slot = { id: string; pc: number; variant: string; fast: string; charged: string; second: string };
 type Entry = { liga: League; equipo: Slot[] };
 
-type Choice = { id: string; name: string; search: string; detail?: string; dex?: number; sprite?: number };
+type Choice = { id: string; name: string; search: string; detail?: string; type?: string; dex?: number; sprite?: number };
+
+function typeBadge(type: string, name: string) {
+  const badge = document.createElement('span');
+  badge.className = 'inline-flex items-center gap-1.5 whitespace-nowrap';
+  const icon = document.createElement('img');
+  icon.width = icon.height = 17;
+  icon.alt = '';
+  icon.src = `https://raw.githubusercontent.com/duiker101/pokemon-type-svg-icons/5781623f147f1bf850f426cfe1874ba56a9b75ee/icons/${type}.svg`;
+  icon.addEventListener('error', () => { icon.hidden = true; }, { once: true });
+  badge.append(icon, document.createTextNode(name));
+  return badge;
+}
 
 function setupAutocomplete(search: HTMLInputElement, results: HTMLUListElement, empty: HTMLElement, getChoices: () => Choice[], onChange: () => void) {
   let matches: Choice[] = [];
@@ -64,8 +76,9 @@ function setupAutocomplete(search: HTMLInputElement, results: HTMLUListElement, 
         option.append(image);
       }
       const label = document.createElement('span');
-      label.textContent = entry.detail ? `${entry.name} · ${entry.detail}` : entry.name;
+      label.textContent = entry.name;
       option.append(label);
+      if (entry.type && entry.detail) option.append(typeBadge(entry.type, entry.detail));
       option.addEventListener('mousedown', event => event.preventDefault());
       option.addEventListener('click', () => pick(index));
       return option;
@@ -124,14 +137,35 @@ export function setupPvpRegistration(root: Element) {
     const search = field<HTMLInputElement>('[data-search]');
     const pc = field<HTMLInputElement>('[name=pc]');
     const variant = field<HTMLSelectElement>('[name=variant]');
+    const pcWarning = field<HTMLElement>('[data-pc-warning]');
+
+    function validatePc() {
+      const { max, name } = leagues[league.value as League];
+      pc.max = max ? String(max) : '';
+      const exceeded = max !== null && pc.valueAsNumber > max;
+      pc.setAttribute('aria-invalid', String(exceeded));
+      const limit = max?.toLocaleString('es-VE', { useGrouping: 'always' });
+      const message = exceeded ? `Este Pokémon supera el límite de ${limit} PC de la ${name}. No puedes registrarlo en esta liga.` : '';
+      if (pcWarning.textContent !== message) pcWarning.textContent = message;
+      pc.setCustomValidity(message);
+    }
+
+    pc.addEventListener('input', validatePc);
+
     function moveField(key: string) {
       const input = field<HTMLInputElement>(`[name=${key}]`);
       const container = input.parentElement!;
       const results = container.querySelector<HTMLUListElement>('ul')!;
       const empty = container.querySelector<HTMLElement>('[data-empty]')!;
+      const selectedType = container.querySelector<HTMLElement>('[data-move-type]')!;
       let choices: Choice[] = [];
       const selected = () => choices.find(choice => choice.search === normalizeSearch(input.value.trim()))?.id ?? '';
-      const validate = () => input.setCustomValidity(input.value && !selected() ? 'Selecciona un ataque de la lista.' : '');
+      function validate() {
+        const choice = choices.find(choice => choice.id === selected());
+        input.setCustomValidity(input.value && !choice ? 'Selecciona un ataque de la lista.' : '');
+        selectedType.hidden = !choice?.type;
+        selectedType.replaceChildren(...(choice?.type && choice.detail ? [typeBadge(choice.type, choice.detail)] : []));
+      }
       const close = setupAutocomplete(input, results, empty, () => choices, validate);
       return {
         selected,
@@ -139,7 +173,7 @@ export function setupPvpRegistration(root: Element) {
           choices = values.map(id => {
             const [english, type] = moveNames.get(id) ?? [id, 'normal'];
             const name = translatedMoves[id] ?? english;
-            return { id, name, search: normalizeSearch(name), detail: typeNames.get(type) ?? type };
+            return { id, name, search: normalizeSearch(name), type, detail: typeNames.get(type) ?? type };
           });
           input.disabled = choices.length === 0;
           input.value = choices.find(choice => choice.id === id)?.name ?? '';
@@ -170,7 +204,7 @@ export function setupPvpRegistration(root: Element) {
     const closeResults = setupAutocomplete(search, results, empty, () => searchable, update);
     variant.addEventListener('change', () => update());
     return {
-      pc,
+      validatePc,
       load(entry?: Slot) {
         search.value = species.get(entry?.id ?? '')?.name ?? '';
         pc.value = entry ? String(entry.pc) : '';
@@ -183,8 +217,7 @@ export function setupPvpRegistration(root: Element) {
   });
 
   function updateLimit() {
-    const max = leagues[league.value as League].max;
-    slots.forEach(({ pc }) => { pc.max = max ? String(max) : ''; });
+    slots.forEach(slot => slot.validatePc());
   }
 
   function showForm() {

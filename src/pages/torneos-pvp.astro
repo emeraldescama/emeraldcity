@@ -110,7 +110,7 @@ const leagues = [
                   <p data-empty role="status" hidden class="pvp-results px-3 py-2 text-sm text-zinc-300">No se encontraron Pokémon.</p>
                 </div>
                 <div class="grid grid-cols-2 gap-2">
-                  <label>PC<input name="pc" type="number" min="10" step="1" required class="pvp-field" /></label>
+                  <label>PC<input name="pc" aria-describedby={`pvp-pc-warning-${index}`} type="number" min="10" step="1" required class="pvp-field" /></label>
                   <label>Variante
                     <select name="variant" class="pvp-field">
                       <option value="normal">Normal</option>
@@ -119,6 +119,7 @@ const leagues = [
                     </select>
                   </label>
                 </div>
+                <p id={`pvp-pc-warning-${index}`} data-pc-warning role="status" class="text-sm font-semibold text-red-300"></p>
                 {[
                   { key: 'fast', label: 'Ataque rápido', required: true },
                   { key: 'charged', label: 'Ataque cargado', required: true },
@@ -127,6 +128,7 @@ const leagues = [
                   <div class="relative">
                     <label for={`pvp-${key}-${index}`}>{label}</label>
                     <input id={`pvp-${key}-${index}`} name={key} type="search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls={`pvp-${key}-results-${index}`} autocomplete="off" required={required} class="pvp-field" placeholder="Buscar ataque" disabled />
+                    <p data-move-type hidden class="mt-1 text-sm text-zinc-300"></p>
                     <ul id={`pvp-${key}-results-${index}`} role="listbox" aria-label={label} hidden class="pvp-results"></ul>
                     <p data-empty role="status" hidden class="pvp-results px-3 py-2 text-sm text-zinc-300">No se encontraron ataques.</p>
                   </div>
@@ -279,6 +281,8 @@ const leagues = [
   }
   .pvp-results :global([role="option"]:hover),
   .pvp-results :global([aria-selected="true"]) { background: #174538; }
+  [data-pc-warning]:empty { display: none; }
+  .pvp-field[aria-invalid="true"] { border-color: #f87171; background: #451a22; }
   .pvp-field { display: block; width: 100%; margin-top: .25rem; padding: .45rem .6rem; border: 1px solid #52525b; border-radius: .5rem; background: #18181b; color: #fafafa; }
   .league { background: rgb(24 24 27); color: rgb(228 228 231); }
   .league[aria-pressed="true"] { background: rgb(52 211 153); color: rgb(6 30 23); }
