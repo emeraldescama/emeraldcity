@@ -9,6 +9,15 @@ const isAdmin = account => account?.rol === 'principal' || account?.rol === 'adm
 const fail = (status, message) => { throw new DbError(status, message); };
 const matches = view => [...view.rounds.flat(), ...(view.third ? [view.third] : [])];
 
+function accountEntries(entries, accountId) {
+  if (!entries) return {};
+  const legacy = entries[accountId];
+  return Object.fromEntries(Object.keys(leagues).flatMap(liga => {
+    const entry = entries[`${accountId}:${liga}`] ?? (legacy?.liga === liga ? legacy : null);
+    return entry ? [[liga, entry]] : [];
+  }));
+}
+
 function publicState(row) {
   if (!row) return null;
   const { entries, brackets, title, phase } = row.data;
@@ -56,10 +65,11 @@ export default async function handler(req, res) {
       const account = await currentAccount(req, res, { optional: true });
       if (account?.estado !== 'aprobada') fail(account ? 403 : 401, account ? 'Tu cuenta todavía no está aprobada.' : 'Inicia sesión para continuar.');
       const row = await activeTournament();
-      const entry = row?.data.entries[account.id];
+      const entries = Object.entries(accountEntries(row?.data.entries, account.id));
       return res.status(200).json({
-        entrenador: account.entrenador, admin: isAdmin(account), participante: entry?.id ?? null, torneo: publicState(row),
-        inscripcion: entry ? { liga: entry.liga, equipo: entry.equipo } : null,
+        entrenador: account.entrenador, admin: isAdmin(account), torneo: publicState(row),
+        participantes: Object.fromEntries(entries.map(([liga, entry]) => [liga, entry.id])),
+        inscripciones: Object.fromEntries(entries.map(([liga, entry]) => [liga, entry.equipo])),
       });
     }
 
@@ -85,14 +95,16 @@ export default async function handler(req, res) {
     const data = row.data;
     let active = true;
     if (accion === 'inscribir') {
-      const id = data.entries[account.id]?.id ?? randomUUID();
       if (data.phase !== 'open') fail(409, 'Las inscripciones están cerradas.');
       let team;
       try { team = validateEntry(liga, equipo); } catch (error) { fail(400, error.message); }
+      const id = accountEntries(data.entries, account.id)[liga]?.id ?? randomUUID();
       if (Object.values(data.entries).filter(entry => entry.liga === liga && entry.id !== id).length >= 64) {
         fail(409, 'Esta liga ya tiene 64 inscritos.');
       }
-      data.entries[account.id] = { id, entrenador: account.entrenador, liga, equipo: team };
+      // Only migrate the old key when editing its league, retaining its public participant ID.
+      if (data.entries[account.id]?.liga === liga) delete data.entries[account.id];
+      data.entries[`${account.id}:${liga}`] = { id, entrenador: account.entrenador, liga, equipo: team };
     } else if (accion === 'iniciar') {
       if (data.phase !== 'open') fail(409, 'El torneo ya comenzó.');
       for (const id of Object.keys(leagues)) {
@@ -133,10 +145,9 @@ export default async function handler(req, res) {
       [row.id, row.version, JSON.stringify(data), active],
     ));
     if (!rows.length) fail(409, 'Alguien actualizó el torneo. Intenta nuevamente.');
-    const registration = data.entries[account.id];
     return res.status(200).json({
       torneo: active ? publicState(rows[0]) : null,
-      ...(accion === 'inscribir' && { inscripcion: { liga: registration.liga, equipo: registration.equipo } }),
+      ...(accion === 'inscribir' && { inscripcion: { liga, equipo: data.entries[`${account.id}:${liga}`].equipo } }),
     });
   } catch (error) {
     const status = Number(error.status) || 500;

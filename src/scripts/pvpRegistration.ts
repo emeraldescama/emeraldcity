@@ -16,7 +16,6 @@ const typeNames = new Map(Object.entries(types));
 const translatedMoves: Record<string, string> = { FRUSTRATION: 'Frustración', RETURN: 'Retribución' };
 type League = keyof typeof leagues;
 type Slot = { id: string; pc: number; variant: string; fast: string; charged: string; second: string };
-type Entry = { liga: League; equipo: Slot[] };
 
 type Choice = { id: string; name: string; search: string; detail?: string; type?: string; dex?: number; sprite?: number };
 
@@ -131,7 +130,7 @@ export function setupPvpRegistration(root: Element) {
   let preview = false;
   let trainer = '';
   let tournamentId = '';
-  let saved: Entry | null = null;
+  let saved: Partial<Record<League, Slot[]>> = {};
 
   const slots = [...form.querySelectorAll<HTMLFieldSetElement>('[data-pokemon-slot]')].map(slot => {
     const field = <T extends HTMLElement>(selector: string) => slot.querySelector<T>(selector)!;
@@ -223,16 +222,22 @@ export function setupPvpRegistration(root: Element) {
 
   function showForm() {
     form.hidden = false;
-    league.value = (preview ? null : saved)?.liga ?? (['super', 'ultra', 'master'][Number(root.querySelector('[data-league][aria-pressed=true]')?.getAttribute('data-league'))] ?? 'super');
-    slots.forEach((slot, index) => slot.load(preview ? undefined : saved?.equipo[index]));
+    const selected = league.value as League;
+    const team = preview ? undefined : saved[selected];
+    slots.forEach((slot, index) => slot.load(team?.[index]));
+    for (const option of league.options) {
+      const id = option.value as League;
+      const { name, max } = leagues[id];
+      option.textContent = `${name} · ${max ? `hasta ${max} PC` : 'sin tope de PC'}${!preview && saved[id] ? ' · Inscrito' : ''}`;
+    }
     updateLimit();
     result.textContent = '';
-    status.textContent = preview ? `Vista de participante para ${trainer}. Puedes probar el formulario sin guardar una inscripción.` : `Entrenador: ${trainer}. ${saved ? 'Ya estás inscrito. Puedes actualizar tu equipo.' : 'Elige tu liga y registra seis Pokémon.'}`;
-    submit.textContent = preview ? 'Probar inscripción' : saved ? 'Guardar cambios' : 'Confirmar inscripción';
+    status.textContent = preview ? `Vista de participante para ${trainer}. Puedes probar el formulario sin guardar una inscripción.` : `Entrenador: ${trainer}. ${team ? 'Ya estás inscrito en esta liga. Puedes actualizar este equipo.' : 'Registra seis Pokémon para esta liga. Puedes inscribirte también en las otras ligas.'}`;
+    submit.textContent = preview ? 'Probar inscripción' : team ? 'Guardar cambios' : 'Confirmar inscripción';
     adminPreview.textContent = preview ? 'Volver a mi inscripción' : 'Ver como participante';
   }
 
-  league.addEventListener('change', updateLimit);
+  league.addEventListener('change', showForm);
   adminPreview.addEventListener('click', () => { preview = !preview; showForm(); });
 
   root.querySelector('#pvp-join')?.addEventListener('click', async () => {
@@ -250,7 +255,8 @@ export function setupPvpRegistration(root: Element) {
       tournamentId = data.torneo.id;
       preview = false;
       trainer = data.entrenador;
-      saved = data.inscripcion;
+      saved = data.inscripciones ?? {};
+      league.value = root.querySelector<HTMLButtonElement>('[data-league][aria-pressed=true]')?.dataset.id ?? 'super';
       adminPreview.hidden = !data.admin;
       showForm();
     } catch (error) {
@@ -263,6 +269,7 @@ export function setupPvpRegistration(root: Element) {
     result.textContent = '';
     submit.disabled = true;
     adminPreview.disabled = true;
+    league.disabled = true;
     try {
       const liga = league.value as League;
       const equipo = validateEntry(liga, slots.map(slot => slot.read()));
@@ -275,15 +282,16 @@ export function setupPvpRegistration(root: Element) {
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error);
-      saved = data.inscripcion;
+      saved[liga] = data.inscripcion.equipo;
       showForm();
-      result.textContent = 'Inscripción guardada.';
+      result.textContent = `Inscripción guardada en ${leagues[liga].name}. Puedes elegir otra liga para inscribirte también.`;
       root.dispatchEvent(new Event('pvp:updated'));
     } catch (error) {
       result.textContent = error instanceof Error ? error.message : 'No se pudo guardar la inscripción.';
     } finally {
       submit.disabled = false;
       adminPreview.disabled = false;
+      league.disabled = false;
     }
   });
 }

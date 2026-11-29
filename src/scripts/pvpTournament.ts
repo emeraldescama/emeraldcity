@@ -158,7 +158,7 @@ export function setupPvpTournament(root: Element) {
   const adminStatus = query('[data-admin-status]');
   let tournament: Tournament | null = null;
   let admin = false;
-  let registeredId: string | null = null;
+  let registeredIds: Partial<Record<League, string>> = {};
   let league: League = 'super';
   let busy = false;
   let dataRevision = 0;
@@ -171,7 +171,7 @@ export function setupPvpTournament(root: Element) {
     if (!response.ok) throw new Error(data.error ?? 'No se pudo cargar el torneo.');
     if (personal) {
       admin = data.admin;
-      registeredId = data.participante ?? null;
+      registeredIds = data.participantes ?? {};
     }
     const incoming: Tournament | null = data.torneo;
     if (revision !== dataRevision || (incoming && tournament?.id === incoming.id && incoming.version < tournament.version)) {
@@ -270,7 +270,7 @@ export function setupPvpTournament(root: Element) {
     players.forEach(player => teams.append(teamCard(player)));
     view.append(teams);
 
-    const own = registeredId;
+    const own = registeredIds[league];
     const next = own && encounters.find(match => match.ready && match.a && match.b && !match.score && [match.a, match.b].includes(own));
     if (next) {
       const rival = name(next.a === own ? next.b : next.a);
