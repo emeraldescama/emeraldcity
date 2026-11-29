@@ -18,6 +18,93 @@ type League = keyof typeof leagues;
 type Slot = { id: string; pc: number; variant: string; fast: string; charged: string; second: string };
 type Entry = { liga: League; equipo: Slot[] };
 
+type Choice = { id: string; name: string; search: string; detail?: string; dex?: number; sprite?: number };
+
+function setupAutocomplete(search: HTMLInputElement, results: HTMLUListElement, empty: HTMLElement, getChoices: () => Choice[], onChange: () => void) {
+  let matches: Choice[] = [];
+  let active = -1;
+
+  function closeResults() {
+    results.hidden = empty.hidden = true;
+    search.setAttribute('aria-expanded', 'false');
+    search.removeAttribute('aria-activedescendant');
+  }
+
+  function pick(index: number) {
+    search.value = matches[index].name;
+    onChange();
+    closeResults();
+  }
+
+  function showResults() {
+    if (search.disabled) return;
+    const term = normalizeSearch(search.value.trim());
+    const choices = getChoices();
+    const prefixes = choices.filter(entry => entry.search.startsWith(term));
+    matches = (term.length < 2 ? prefixes : [
+      ...prefixes, ...choices.filter(entry => !entry.search.startsWith(term) && entry.search.includes(term)),
+    ]).slice(0, 24);
+    active = -1;
+    search.removeAttribute('aria-activedescendant');
+    results.replaceChildren(...matches.map((entry, index) => {
+      const option = document.createElement('li');
+      option.id = `${results.id}-${index}`;
+      option.setAttribute('role', 'option');
+      option.setAttribute('aria-selected', 'false');
+      if (entry.sprite !== undefined && entry.dex !== undefined) {
+        const image = document.createElement('img');
+        image.width = image.height = 36;
+        image.alt = '';
+        image.src = spriteUrl(entry.sprite);
+        const fallback = spriteUrl(entry.dex);
+        image.addEventListener('error', () => {
+          if (image.src === fallback) image.hidden = true;
+          else image.src = fallback;
+        });
+        option.append(image);
+      }
+      const label = document.createElement('span');
+      label.textContent = entry.detail ? `${entry.name} · ${entry.detail}` : entry.name;
+      option.append(label);
+      option.addEventListener('mousedown', event => event.preventDefault());
+      option.addEventListener('click', () => pick(index));
+      return option;
+    }));
+    results.hidden = matches.length === 0;
+    empty.hidden = matches.length > 0;
+    search.setAttribute('aria-expanded', String(matches.length > 0));
+  }
+
+  search.addEventListener('focus', showResults);
+  search.addEventListener('click', () => { if (results.hidden) showResults(); });
+  search.addEventListener('blur', closeResults);
+  search.addEventListener('input', () => {
+    onChange();
+    showResults();
+  });
+  search.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && (!results.hidden || !empty.hidden)) {
+      event.preventDefault();
+      event.stopPropagation();
+      closeResults();
+    } else if (event.key === 'Enter' && !results.hidden && matches.length > 0) {
+      event.preventDefault();
+      pick(Math.max(0, active));
+    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      if (results.hidden) showResults();
+      if (!matches.length) return;
+      results.children[active]?.setAttribute('aria-selected', 'false');
+      active = event.key === 'ArrowDown' ? (active + 1) % matches.length : (active <= 0 ? matches.length - 1 : active - 1);
+      const option = results.children[active];
+      option.setAttribute('aria-selected', 'true');
+      search.setAttribute('aria-activedescendant', option.id);
+      option.scrollIntoView({ block: 'nearest' });
+    }
+  });
+  return closeResults;
+}
+
 export function setupPvpRegistration(root: Element) {
   const query = <T extends HTMLElement>(id: string) => root.querySelector<T>(id)!;
   const dialog = query<HTMLDialogElement>('#pvp-registration');
@@ -32,22 +119,38 @@ export function setupPvpRegistration(root: Element) {
   let trainer = '';
   let saved: Entry | null = null;
 
-  function options(select: HTMLSelectElement, values: string[], placeholder: string, selected = '') {
-    select.replaceChildren(new Option(placeholder, ''), ...values.map(id => {
-      const [name, type] = moveNames.get(id) ?? [id, 'normal'];
-      return new Option(`${translatedMoves[id] ?? name} · ${typeNames.get(type) ?? type}`, id);
-    }));
-    select.value = values.includes(selected) ? selected : '';
-  }
-
   const slots = [...form.querySelectorAll<HTMLFieldSetElement>('[data-pokemon-slot]')].map(slot => {
     const field = <T extends HTMLElement>(selector: string) => slot.querySelector<T>(selector)!;
     const search = field<HTMLInputElement>('[data-search]');
     const pc = field<HTMLInputElement>('[name=pc]');
     const variant = field<HTMLSelectElement>('[name=variant]');
-    const fast = field<HTMLSelectElement>('[name=fast]');
-    const charged = field<HTMLSelectElement>('[name=charged]');
-    const second = field<HTMLSelectElement>('[name=second]');
+    function moveField(key: string) {
+      const input = field<HTMLInputElement>(`[name=${key}]`);
+      const container = input.parentElement!;
+      const results = container.querySelector<HTMLUListElement>('ul')!;
+      const empty = container.querySelector<HTMLElement>('[data-empty]')!;
+      let choices: Choice[] = [];
+      const selected = () => choices.find(choice => choice.search === normalizeSearch(input.value.trim()))?.id ?? '';
+      const validate = () => input.setCustomValidity(input.value && !selected() ? 'Selecciona un ataque de la lista.' : '');
+      const close = setupAutocomplete(input, results, empty, () => choices, validate);
+      return {
+        selected,
+        load(values: string[], id = selected()) {
+          choices = values.map(id => {
+            const [english, type] = moveNames.get(id) ?? [id, 'normal'];
+            const name = translatedMoves[id] ?? english;
+            return { id, name, search: normalizeSearch(name), detail: typeNames.get(type) ?? type };
+          });
+          input.disabled = choices.length === 0;
+          input.value = choices.find(choice => choice.id === id)?.name ?? '';
+          validate();
+          close();
+        },
+      };
+    }
+    const fast = moveField('fast');
+    const charged = moveField('charged');
+    const second = moveField('second');
     const selectedId = () => namesNormalized.get(search.value.trim().toLocaleLowerCase('es')) ?? '';
 
     function update(entry?: Slot) {
@@ -57,86 +160,14 @@ export function setupPvpRegistration(root: Element) {
       for (const option of [...variant.options].slice(1)) option.disabled = !data?.shadow;
       if (!data?.shadow) variant.value = 'normal';
       const pool = movePool(id, variant.value);
-      options(fast, pool?.fast ?? [], 'Selecciona un ataque rápido', entry?.fast ?? fast.value);
-      options(charged, pool?.charged ?? [], 'Selecciona un ataque cargado', entry?.charged ?? charged.value);
-      options(second, pool?.charged ?? [], 'Sin segundo ataque', entry?.second ?? second.value);
+      fast.load(pool?.fast ?? [], entry?.fast);
+      charged.load(pool?.charged ?? [], entry?.charged);
+      second.load(pool?.charged ?? [], entry?.second);
     }
 
     const results = field<HTMLUListElement>('[data-results]');
     const empty = field<HTMLElement>('[data-empty]');
-    let matches: typeof searchable = [];
-    let active = -1;
-
-    function closeResults() {
-      results.hidden = empty.hidden = true;
-      search.setAttribute('aria-expanded', 'false');
-      search.removeAttribute('aria-activedescendant');
-    }
-
-    function pick(index: number) {
-      search.value = matches[index].name;
-      update();
-      closeResults();
-    }
-
-    function showResults() {
-      const term = normalizeSearch(search.value.trim());
-      matches = searchable.filter(entry => entry.search.includes(term)).slice(0, 24);
-      active = -1;
-      search.removeAttribute('aria-activedescendant');
-      results.replaceChildren(...matches.map((entry, index) => {
-        const option = document.createElement('li');
-        option.id = `${results.id}-${index}`;
-        option.setAttribute('role', 'option');
-        option.setAttribute('aria-selected', 'false');
-        const image = document.createElement('img');
-        image.width = image.height = 36;
-        image.alt = '';
-        image.src = spriteUrl(entry.sprite);
-        image.addEventListener('error', () => {
-          const fallback = spriteUrl(entry.dex);
-          if (image.src === fallback) image.hidden = true;
-          else image.src = fallback;
-        });
-        const label = document.createElement('span');
-        label.textContent = entry.name;
-        option.append(image, label);
-        option.addEventListener('mousedown', event => event.preventDefault());
-        option.addEventListener('click', () => pick(index));
-        return option;
-      }));
-      results.hidden = matches.length === 0;
-      empty.hidden = matches.length > 0;
-      search.setAttribute('aria-expanded', String(matches.length > 0));
-    }
-
-    search.addEventListener('focus', showResults);
-    search.addEventListener('click', () => { if (results.hidden) showResults(); });
-    search.addEventListener('blur', closeResults);
-    search.addEventListener('input', () => {
-      update();
-      showResults();
-    });
-    search.addEventListener('keydown', event => {
-      if (event.key === 'Escape' && (!results.hidden || !empty.hidden)) {
-        event.preventDefault();
-        event.stopPropagation();
-        closeResults();
-      } else if (event.key === 'Enter' && !results.hidden && active >= 0) {
-        event.preventDefault();
-        pick(active);
-      } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-        event.preventDefault();
-        if (results.hidden) showResults();
-        if (!matches.length) return;
-        results.children[active]?.setAttribute('aria-selected', 'false');
-        active = event.key === 'ArrowDown' ? (active + 1) % matches.length : (active <= 0 ? matches.length - 1 : active - 1);
-        const option = results.children[active];
-        option.setAttribute('aria-selected', 'true');
-        search.setAttribute('aria-activedescendant', option.id);
-        option.scrollIntoView({ block: 'nearest' });
-      }
-    });
+    const closeResults = setupAutocomplete(search, results, empty, () => searchable, update);
     variant.addEventListener('change', () => update());
     return {
       pc,
@@ -147,7 +178,7 @@ export function setupPvpRegistration(root: Element) {
         update(entry);
         closeResults();
       },
-      read: (): Slot => ({ id: selectedId(), pc: pc.valueAsNumber, variant: variant.value, fast: fast.value, charged: charged.value, second: second.value }),
+      read: (): Slot => ({ id: selectedId(), pc: pc.valueAsNumber, variant: variant.value, fast: fast.selected(), charged: charged.selected(), second: second.selected() }),
     };
   });
 

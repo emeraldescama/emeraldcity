@@ -119,9 +119,18 @@ const leagues = [
                     </select>
                   </label>
                 </div>
-                <label class="block">Ataque rápido<select name="fast" required class="pvp-field"></select></label>
-                <label class="block">Ataque cargado<select name="charged" required class="pvp-field"></select></label>
-                <label class="block">Segundo cargado (opcional)<select name="second" class="pvp-field"></select></label>
+                {[
+                  { key: 'fast', label: 'Ataque rápido', required: true },
+                  { key: 'charged', label: 'Ataque cargado', required: true },
+                  { key: 'second', label: 'Segundo cargado (opcional)', required: false },
+                ].map(({ key, label, required }) => (
+                  <div class="relative">
+                    <label for={`pvp-${key}-${index}`}>{label}</label>
+                    <input id={`pvp-${key}-${index}`} name={key} type="search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls={`pvp-${key}-results-${index}`} autocomplete="off" required={required} class="pvp-field" placeholder="Buscar ataque" disabled />
+                    <ul id={`pvp-${key}-results-${index}`} role="listbox" aria-label={label} hidden class="pvp-results"></ul>
+                    <p data-empty role="status" hidden class="pvp-results px-3 py-2 text-sm text-zinc-300">No se encontraron ataques.</p>
+                  </div>
+                ))}
               </fieldset>
             ))}
           </div>
