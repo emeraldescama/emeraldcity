@@ -103,9 +103,12 @@ const leagues = [
             {Array.from({ length: 6 }, (_, index) => (
               <fieldset class="min-w-0 space-y-2 rounded-xl border border-zinc-700 p-3" data-pokemon-slot>
                 <legend class="px-1 font-bold text-emerald-300">Pokémon {index + 1}</legend>
-                <label class="block">Buscar por nombre o forma
-                  <input data-search type="search" list="pvp-species" required autocomplete="off" class="pvp-field" placeholder="Ej. Swampert" />
-                </label>
+                <div class="relative" data-picker>
+                  <label for={`pvp-search-${index}`}>Buscar por nombre o forma</label>
+                  <input id={`pvp-search-${index}`} data-search type="search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls={`pvp-results-${index}`} required autocomplete="off" class="pvp-field" placeholder="Ej. Swampert" />
+                  <ul id={`pvp-results-${index}`} data-results role="listbox" aria-label="Pokémon disponibles" hidden class="pvp-results"></ul>
+                  <p data-empty role="status" hidden class="pvp-results px-3 py-2 text-sm text-zinc-300">No se encontraron Pokémon.</p>
+                </div>
                 <div class="grid grid-cols-2 gap-2">
                   <label>PC<input name="pc" type="number" min="10" step="1" required class="pvp-field" /></label>
                   <label>Variante
@@ -122,7 +125,6 @@ const leagues = [
               </fieldset>
             ))}
           </div>
-          <datalist id="pvp-species"></datalist>
           <p role="status" id="pvp-entry-result" class="text-emerald-200"></p>
           <button type="submit" class="rounded-xl bg-emerald-400 px-5 py-3 font-black text-zinc-950 hover:bg-emerald-300">Confirmar inscripción</button>
         </form>
@@ -246,6 +248,28 @@ const leagues = [
 </Layout>
 
 <style>
+  .pvp-results {
+    position: absolute;
+    z-index: 5;
+    inset-inline: 0;
+    top: 100%;
+    max-height: 15rem;
+    overflow: auto;
+    margin-top: .25rem;
+    background: #18181b;
+    border: 1px solid #52525b;
+    border-radius: .5rem;
+  }
+  .pvp-results :global([role="option"]) {
+    display: flex;
+    align-items: center;
+    gap: .65rem;
+    min-height: 2.75rem;
+    padding: .25rem .65rem;
+    cursor: pointer;
+  }
+  .pvp-results :global([role="option"]:hover),
+  .pvp-results :global([aria-selected="true"]) { background: #174538; }
   .pvp-field { display: block; width: 100%; margin-top: .25rem; padding: .45rem .6rem; border: 1px solid #52525b; border-radius: .5rem; background: #18181b; color: #fafafa; }
   .league { background: rgb(24 24 27); color: rgb(228 228 231); }
   .league[aria-pressed="true"] { background: rgb(52 211 153); color: rgb(6 30 23); }
