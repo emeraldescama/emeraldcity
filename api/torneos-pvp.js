@@ -2,7 +2,7 @@ import { randomInt, randomUUID } from 'node:crypto';
 import { sameOrigin } from './_cookies.js';
 import { DbError, run } from './_miembros.js';
 import { currentAccount } from './_sesion.js';
-import { leagues, validateEntry } from '../src/data/pvp-registration.js';
+import { leagues, unrestrictedRules, validateEntry, validateRules } from '../src/data/pvp-registration.js';
 import { generateBracket, resolveBracket } from '../src/data/pvp-bracket.js';
 
 const isAdmin = account => account?.rol === 'principal' || account?.rol === 'admin';
@@ -25,7 +25,7 @@ function publicState(row) {
     id, entrenador, liga, ...(phase === 'open' ? {} : { equipo }),
   }));
   return {
-    id: row.id, version: row.version, title, phase, participants,
+    id: row.id, version: row.version, title, phase, participants, reglas: row.data.rules ?? unrestrictedRules,
     brackets: Object.fromEntries(Object.entries(brackets).map(([liga, bracket]) => [liga, resolveBracket(bracket)])),
   };
 }
@@ -80,7 +80,9 @@ export default async function handler(req, res) {
     if (accion === 'abrir') {
       const title = typeof req.body.titulo === 'string' ? req.body.titulo.trim() : '';
       if (!title || title.length > 80) fail(400, 'Escribe un nombre de torneo de 1 a 80 caracteres.');
-      const data = { title, phase: 'open', entries: {}, brackets: {} };
+      let rules;
+      try { rules = validateRules(req.body.reglas); } catch (error) { fail(400, error.message); }
+      const data = { title, phase: 'open', rules, entries: {}, brackets: {} };
       const rows = await run(sql => sql.query(
         'INSERT INTO pvp_torneos (data) VALUES ($1::jsonb) ON CONFLICT (activo) WHERE activo DO NOTHING RETURNING id::text, version, data',
         [JSON.stringify(data)],
@@ -97,7 +99,7 @@ export default async function handler(req, res) {
     if (accion === 'inscribir') {
       if (data.phase !== 'open') fail(409, 'Las inscripciones están cerradas.');
       let team;
-      try { team = validateEntry(liga, equipo); } catch (error) { fail(400, error.message); }
+      try { team = validateEntry(liga, equipo, data.rules); } catch (error) { fail(400, error.message); }
       const id = accountEntries(data.entries, account.id)[liga]?.id ?? randomUUID();
       if (Object.values(data.entries).filter(entry => entry.liga === liga && entry.id !== id).length >= 64) {
         fail(409, 'Esta liga ya tiene 64 inscritos.');

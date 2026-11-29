@@ -1,15 +1,15 @@
-import { leagues, types } from '../data/pvp-registration.js';
+import { leagues, ruleLabels, speciesNames, types, unrestrictedRules } from '../data/pvp-registration.js';
 import { pokemon, moves } from '../data/pvp-catalog.js';
 import spriteIds from '../data/pvp-sprites.json';
 import { typeBadge } from './pvpRegistration';
 
 type League = keyof typeof leagues;
-type Slot = { id: string; pc: number; variant: string; fast: string; charged: string; second: string };
+type Slot = { id: string; pc: number; variant: string; fast: string; charged: string; second: string; shiny?: boolean };
 type Player = { id: string; entrenador: string; liga: League; equipo?: Slot[] };
 type Score = { winsA: number; winsB: number };
 type Match = { key: string; a: string | null; b: string | null; winner: string | null; loser: string | null; ready: boolean; bye: boolean; waitingA?: boolean; waitingB?: boolean; score?: Score };
 type Bracket = { rounds: Match[][]; third: Match | null; podium: (string | null)[] };
-type Tournament = { id: string; version: number; title: string; phase: 'open' | 'running' | 'finished'; participants: Player[]; brackets: Partial<Record<League, Bracket>> };
+type Tournament = { id: string; version: number; title: string; reglas?: typeof unrestrictedRules; phase: 'open' | 'running' | 'finished'; participants: Player[]; brackets: Partial<Record<League, Bracket>> };
 const catalog = new Map(Object.entries(pokemon));
 const attacks = new Map(Object.entries(moves));
 const attackTypes = new Map(Object.entries(types));
@@ -129,7 +129,7 @@ function teamCard(player: Player) {
     }
     item.append(el('h4', 'font-bold', species?.name ?? slot.id));
     const variant = { shadow: 'Oscuro', purified: 'Purificado', normal: 'Normal' }[slot.variant];
-    item.append(el('p', 'text-sm text-emerald-300', `${slot.pc} PC · ${variant ?? ''}`));
+    item.append(el('p', 'text-sm text-emerald-300', `${slot.pc} PC · ${variant ?? ''}${slot.shiny ? ' · Shiny' : ''}`));
     [slot.fast, slot.charged, slot.second].filter(Boolean).forEach(id => {
       const [label, type] = attacks.get(id) ?? [id, ''];
       const attack = el('p', 'mt-1 text-sm text-zinc-300');
@@ -156,6 +156,39 @@ export function setupPvpTournament(root: Element) {
   const reset = query<HTMLButtonElement>('[data-reset]');
   const adminMatches = query('[data-admin-matches]');
   const adminStatus = query('[data-admin-status]');
+  const banSearch = query<HTMLInputElement>('[data-ban-search]');
+  const banOptions = query<HTMLSelectElement>('[data-ban-options]');
+  const addBan = query<HTMLButtonElement>('[data-ban-add]');
+  const banList = query('[data-ban-list]');
+  const bannedDex = new Set<number>();
+  const normalize = (value: string) => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
+  const speciesOptions = [...speciesNames].sort(([, a], [, b]) => a.localeCompare(b, 'es'));
+
+  function renderBans() {
+    const search = normalize(banSearch.value.trim());
+    const available = speciesOptions.filter(([dex, name]) => !bannedDex.has(dex) && normalize(name).includes(search));
+    banOptions.replaceChildren(...available.map(([dex, name]) => new Option(name, String(dex))));
+    addBan.disabled = !available.length;
+    banList.replaceChildren(...[...bannedDex].map(dex => {
+      const item = el('li', '');
+      const remove = el('button', 'rounded-full border border-zinc-600 px-3 py-1 text-sm', `${speciesNames.get(dex)} ×`);
+      remove.type = 'button';
+      remove.setAttribute('aria-label', `Quitar veto de ${speciesNames.get(dex)}`);
+      remove.addEventListener('click', () => { bannedDex.delete(dex); renderBans(); });
+      item.append(remove);
+      return item;
+    }));
+  }
+  banSearch.addEventListener('input', renderBans);
+  banSearch.addEventListener('keydown', event => { if (event.key === 'Enter') event.preventDefault(); });
+  addBan.addEventListener('click', () => {
+    if (!banOptions.value) return;
+    bannedDex.add(Number(banOptions.value));
+    banSearch.value = '';
+    renderBans();
+  });
+  renderBans();
+
   let tournament: Tournament | null = null;
   let admin = false;
   let registeredIds: Partial<Record<League, string>> = {};
@@ -197,6 +230,11 @@ export function setupPvpTournament(root: Element) {
       dataRevision++;
       tournament = data.torneo;
       render();
+      if (action === 'abrir') {
+        open.reset();
+        bannedDex.clear();
+        renderBans();
+      }
       adminStatus.textContent = 'Cambio guardado.';
     } catch (error) {
       if (error instanceof Error) adminStatus.textContent = error.message;
@@ -219,6 +257,15 @@ export function setupPvpTournament(root: Element) {
     }
     const phase = { open: 'Inscripciones abiertas', running: 'En curso', finished: 'Finalizado' }[tournament.phase];
     status.textContent = `${tournament.title} · ${phase}`;
+    const rules = ruleLabels(tournament.reglas);
+    if (rules.length) {
+      const summary = el('section', 'space-y-2 rounded-xl border border-zinc-700 p-4');
+      summary.append(el('h2', 'font-bold text-emerald-300', 'Reglas del torneo'));
+      const list = el('ul', 'list-disc space-y-1 pl-5 text-sm');
+      rules.forEach(rule => list.append(el('li', '', rule)));
+      summary.append(list);
+      view.append(summary);
+    }
     const players = tournament.participants.filter(player => player.liga === league);
     const name = (id: string | null) => players.find(player => player.id === id)?.entrenador ?? 'Por definir';
     const bracket = tournament.brackets[league];
@@ -321,7 +368,11 @@ export function setupPvpTournament(root: Element) {
   });
   open.addEventListener('submit', event => {
     event.preventDefault();
-    void update('abrir', { titulo: new FormData(open).get('titulo') });
+    const form = new FormData(open);
+    void update('abrir', {
+      titulo: form.get('titulo'),
+      reglas: { shiny: form.has('shiny'), allowedTypes: form.getAll('allowedType'), bannedDex: [...bannedDex] },
+    });
   });
   start.addEventListener('click', () => {
     if (window.confirm('¿Cerrar las inscripciones, bloquear los equipos y generar los cruces?')) void update('iniciar');

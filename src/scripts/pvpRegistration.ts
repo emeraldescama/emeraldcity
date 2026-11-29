@@ -1,6 +1,6 @@
 import { pokemon, moves } from '../data/pvp-catalog.js';
 import spriteIds from '../data/pvp-sprites.json';
-import { leagues, movePool, types, validateEntry } from '../data/pvp-registration.js';
+import { leagues, movePool, pokemonRestriction, ruleLabels, types, unrestrictedRules, validateEntry } from '../data/pvp-registration.js';
 
 const species = new Map(Object.entries(pokemon));
 const names = new Map([...species].map(([id, entry]) => [entry.name, id]));
@@ -15,7 +15,7 @@ const moveNames = new Map(Object.entries(moves));
 const typeNames = new Map(Object.entries(types));
 const translatedMoves: Record<string, string> = { FRUSTRATION: 'Frustración', RETURN: 'Retribución' };
 type League = keyof typeof leagues;
-type Slot = { id: string; pc: number; variant: string; fast: string; charged: string; second: string };
+type Slot = { id: string; pc: number; variant: string; fast: string; charged: string; second: string; shiny?: boolean };
 
 type Choice = { id: string; name: string; search: string; detail?: string; type?: string; dex?: number; sprite?: number };
 
@@ -130,11 +130,16 @@ export function setupPvpRegistration(root: Element) {
   let preview = false;
   let trainer = '';
   let tournamentId = '';
+  let rules = unrestrictedRules;
+  let permittedPokemon = searchable;
+  const entryRules = query('[data-entry-rules]');
   let saved: Partial<Record<League, Slot[]>> = {};
 
   const slots = [...form.querySelectorAll<HTMLFieldSetElement>('[data-pokemon-slot]')].map(slot => {
     const field = <T extends HTMLElement>(selector: string) => slot.querySelector<T>(selector)!;
     const search = field<HTMLInputElement>('[data-search]');
+    const shiny = field<HTMLInputElement>('[name=shiny]');
+    const shinyField = field<HTMLElement>('[data-shiny-field]');
     const pc = field<HTMLInputElement>('[name=pc]');
     const variant = field<HTMLSelectElement>('[name=variant]');
     const pcWarning = field<HTMLElement>('[data-pc-warning]');
@@ -186,14 +191,18 @@ export function setupPvpRegistration(root: Element) {
     const charged = moveField('charged');
     const second = moveField('second');
     const selectedId = () => namesNormalized.get(search.value.trim().toLocaleLowerCase('es')) ?? '';
+    let previousPokemon = '';
 
     function update(entry?: Slot) {
       const id = selectedId();
+      if (!entry && id !== previousPokemon) shiny.checked = false;
+      previousPokemon = id;
       const data = species.get(id);
-      search.setCustomValidity(search.value && !data ? 'Selecciona un Pokémon del catálogo.' : '');
+      const restriction = data ? pokemonRestriction(id, rules) : '';
+      search.setCustomValidity(restriction || (search.value && !data ? 'Selecciona un Pokémon del catálogo.' : ''));
       for (const option of [...variant.options].slice(1)) option.disabled = !data?.shadow;
       if (!data?.shadow) variant.value = 'normal';
-      const pool = movePool(id, variant.value);
+      const pool = restriction ? null : movePool(id, variant.value);
       fast.load(pool?.fast ?? [], entry?.fast);
       charged.load(pool?.charged ?? [], entry?.charged);
       second.load(pool?.charged ?? [], entry?.second);
@@ -201,7 +210,7 @@ export function setupPvpRegistration(root: Element) {
 
     const results = field<HTMLUListElement>('[data-results]');
     const empty = field<HTMLElement>('[data-empty]');
-    const closeResults = setupAutocomplete(search, results, empty, () => searchable, update);
+    const closeResults = setupAutocomplete(search, results, empty, () => permittedPokemon, update);
     variant.addEventListener('change', () => update());
     return {
       validatePc,
@@ -209,10 +218,13 @@ export function setupPvpRegistration(root: Element) {
         search.value = species.get(entry?.id ?? '')?.name ?? '';
         pc.value = entry ? String(entry.pc) : '';
         variant.value = entry?.variant ?? 'normal';
+        shinyField.hidden = !rules.shiny;
+        shiny.required = rules.shiny;
+        shiny.checked = entry?.shiny === true;
         update(entry);
         closeResults();
       },
-      read: (): Slot => ({ id: selectedId(), pc: pc.valueAsNumber, variant: variant.value, fast: fast.selected(), charged: charged.selected(), second: second.selected() }),
+      read: (): Slot => ({ id: selectedId(), pc: pc.valueAsNumber, variant: variant.value, fast: fast.selected(), charged: charged.selected(), second: second.selected(), shiny: shiny.checked }),
     };
   });
 
@@ -222,6 +234,13 @@ export function setupPvpRegistration(root: Element) {
 
   function showForm() {
     form.hidden = false;
+    const labels = ruleLabels(rules);
+    entryRules.hidden = labels.length === 0;
+    entryRules.replaceChildren(...labels.map(label => {
+      const item = document.createElement('li');
+      item.textContent = label;
+      return item;
+    }));
     const selected = league.value as League;
     const team = preview ? undefined : saved[selected];
     slots.forEach((slot, index) => slot.load(team?.[index]));
@@ -253,6 +272,8 @@ export function setupPvpRegistration(root: Element) {
       }
       if (data.torneo?.phase !== 'open') throw new Error('Las inscripciones están cerradas.');
       tournamentId = data.torneo.id;
+      rules = data.torneo.reglas ?? unrestrictedRules;
+      permittedPokemon = searchable.filter(entry => !pokemonRestriction(entry.id, rules));
       preview = false;
       trainer = data.entrenador;
       saved = data.inscripciones ?? {};
@@ -272,7 +293,7 @@ export function setupPvpRegistration(root: Element) {
     league.disabled = true;
     try {
       const liga = league.value as League;
-      const equipo = validateEntry(liga, slots.map(slot => slot.read()));
+      const equipo = validateEntry(liga, slots.map(slot => slot.read()), rules);
       if (preview) {
         result.textContent = 'Equipo válido. La prueba terminó sin registrar una inscripción.';
         return;
