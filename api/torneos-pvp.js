@@ -1,7 +1,38 @@
+import { randomInt, randomUUID } from 'node:crypto';
 import { sameOrigin } from './_cookies.js';
-import { run } from './_miembros.js';
+import { DbError, run } from './_miembros.js';
 import { currentAccount } from './_sesion.js';
-import { validateEntry } from '../src/data/pvp-registration.js';
+import { leagues, validateEntry } from '../src/data/pvp-registration.js';
+import { generateBracket, resolveBracket } from '../src/data/pvp-bracket.js';
+
+const isAdmin = account => account?.rol === 'principal' || account?.rol === 'admin';
+const fail = (status, message) => { throw new DbError(status, message); };
+const matches = view => [...view.rounds.flat(), ...(view.third ? [view.third] : [])];
+
+function publicState(row) {
+  if (!row) return null;
+  const { entries, brackets, title, phase } = row.data;
+  const participants = Object.values(entries).map(({ id, entrenador, liga, equipo }) => ({
+    id, entrenador, liga, ...(phase === 'open' ? {} : { equipo }),
+  }));
+  return {
+    id: row.id, version: row.version, title, phase, participants,
+    brackets: Object.fromEntries(Object.entries(brackets).map(([liga, bracket]) => [liga, resolveBracket(bracket)])),
+  };
+}
+
+async function activeTournament() {
+  const rows = await run(sql => sql.query('SELECT id::text, version, data FROM pvp_torneos WHERE activo'));
+  return rows[0] ?? null;
+}
+
+function shuffle(ids) {
+  for (let index = ids.length - 1; index > 0; index--) {
+    const other = randomInt(index + 1);
+    [ids[index], ids[other]] = [ids[other], ids[index]];
+  }
+  return ids;
+}
 
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
@@ -9,42 +40,103 @@ export default async function handler(req, res) {
     res.setHeader('Allow', 'GET, POST');
     return res.status(405).json({ error: 'Método no permitido.' });
   }
-  if (req.method === 'POST' && !sameOrigin(req)) {
-    return res.status(403).json({ error: 'Petición no permitida.' });
-  }
+  if (req.method === 'POST' && !sameOrigin(req)) return res.status(403).json({ error: 'Petición no permitida.' });
 
   try {
-    const account = await currentAccount(req, res, { approved: true });
-    const admin = account.rol === 'principal' || account.rol === 'admin';
     if (req.method === 'GET') {
-      const entries = await run(sql => sql.query(
-        'SELECT liga, equipo FROM pvp_inscripciones WHERE cuenta_id = $1', [account.id],
+      if (req.query?.publico === '1') {
+        return res.status(200).json({ torneo: publicState(await activeTournament()) });
+      }
+      const account = await currentAccount(req, res, { optional: true });
+      if (account?.estado !== 'aprobada') fail(account ? 403 : 401, account ? 'Tu cuenta todavía no está aprobada.' : 'Inicia sesión para continuar.');
+      const row = await activeTournament();
+      const entry = row?.data.entries[account.id];
+      return res.status(200).json({
+        entrenador: account.entrenador, admin: isAdmin(account), participante: entry?.id ?? null, torneo: publicState(row),
+        inscripcion: entry ? { liga: entry.liga, equipo: entry.equipo } : null,
+      });
+    }
+
+    const account = await currentAccount(req, res, { approved: true });
+    if (account.estado !== 'aprobada') fail(403, 'Tu cuenta debe estar aprobada.');
+    const { accion = 'inscribir', torneo, version, liga, equipo } = req.body ?? {};
+    if (accion !== 'inscribir' && !isAdmin(account)) fail(403, 'Solo un administrador puede gestionar torneos.');
+    if (accion === 'abrir') {
+      const title = typeof req.body.titulo === 'string' ? req.body.titulo.trim() : '';
+      if (!title || title.length > 80) fail(400, 'Escribe un nombre de torneo de 1 a 80 caracteres.');
+      const data = { title, phase: 'open', entries: {}, brackets: {} };
+      const rows = await run(sql => sql.query(
+        'INSERT INTO pvp_torneos (data) VALUES ($1::jsonb) ON CONFLICT (activo) WHERE activo DO NOTHING RETURNING id::text, version, data',
+        [JSON.stringify(data)],
       ));
-      return res.status(200).json({ entrenador: account.entrenador, admin, inscripcion: entries[0] ?? null });
+      if (!rows.length) fail(409, 'Ya hay un torneo abierto.');
+      return res.status(201).json({ torneo: publicState(rows[0]) });
     }
 
-    const { liga, equipo } = req.body ?? {};
-    let team;
-    try {
-      team = validateEntry(liga, equipo);
-    } catch (error) {
-      return res.status(400).json({ error: error.message });
+    const row = await activeTournament();
+    if (!row || row.id !== torneo) fail(409, 'El torneo cambió. Actualiza la página y vuelve a intentarlo.');
+    if (accion !== 'inscribir' && row.version !== version) fail(409, 'El torneo se actualizó. Revisa los cambios antes de volver a intentarlo.');
+    const data = row.data;
+    let active = true;
+    if (accion === 'inscribir') {
+      const id = data.entries[account.id]?.id ?? randomUUID();
+      if (data.phase !== 'open') fail(409, 'Las inscripciones están cerradas.');
+      let team;
+      try { team = validateEntry(liga, equipo); } catch (error) { fail(400, error.message); }
+      if (Object.values(data.entries).filter(entry => entry.liga === liga && entry.id !== id).length >= 64) {
+        fail(409, 'Esta liga ya tiene 64 inscritos.');
+      }
+      data.entries[account.id] = { id, entrenador: account.entrenador, liga, equipo: team };
+    } else if (accion === 'iniciar') {
+      if (data.phase !== 'open') fail(409, 'El torneo ya comenzó.');
+      for (const id of Object.keys(leagues)) {
+        const pool = Object.values(data.entries).filter(entry => entry.liga === id).map(entry => entry.id);
+        if (pool.length >= 2) data.brackets[id] = generateBracket(shuffle(pool));
+      }
+      if (!Object.keys(data.brackets).length) fail(400, 'Necesitas al menos dos entrenadores en una misma liga.');
+      data.phase = 'running';
+    } else if (accion === 'resultado') {
+      const bracket = Object.hasOwn(data.brackets, liga) ? data.brackets[liga] : null;
+      if (!bracket || data.phase === 'open') fail(400, 'Esta liga no tiene cruces.');
+      const match = matches(resolveBracket(bracket)).find(match => match.key === req.body.cruce);
+      if (!match?.ready || !match.a || !match.b) fail(409, 'El cruce todavía no tiene dos contrincantes.');
+      const { winsA, winsB } = req.body;
+      if (!Number.isInteger(winsA) || !Number.isInteger(winsB) ||
+          !((winsA === 2 && [0, 1].includes(winsB)) || (winsB === 2 && [0, 1].includes(winsA)))) {
+        fail(400, 'Indica un marcador válido al mejor de tres.');
+      }
+      bracket.results[match.key] = { a: match.a, b: match.b, winsA, winsB };
+      const resolved = resolveBracket(bracket);
+      for (const downstream of matches(resolved)) {
+        if (!downstream.score) delete bracket.results[downstream.key];
+      }
+      data.phase = Object.values(data.brackets).every(value => {
+        const view = resolveBracket(value);
+        return view.podium[0] && (!view.third || view.podium[2]);
+      }) ? 'finished' : 'running';
+    } else if (accion === 'resetear') {
+      if (data.phase !== 'finished') fail(409, 'Termina todos los encuentros antes de resetear.');
+      active = false;
+    } else {
+      fail(400, 'Acción no reconocida.');
     }
 
-    const entries = await run(sql => sql.query(
-      `INSERT INTO pvp_inscripciones (cuenta_id, liga, equipo)
-       SELECT id, $2, $3::jsonb FROM cuentas WHERE id = $1 AND estado = 'aprobada'
-       ON CONFLICT (cuenta_id) DO UPDATE SET liga = excluded.liga, equipo = excluded.equipo
-       RETURNING liga, equipo`,
-      [account.id, liga, JSON.stringify(team)],
+    const rows = await run(sql => sql.query(
+      `UPDATE pvp_torneos SET data = $3::jsonb, version = version + 1, activo = $4
+       WHERE id = $1::bigint AND version = $2 AND activo RETURNING id::text, version, data`,
+      [row.id, row.version, JSON.stringify(data), active],
     ));
-    if (!entries.length) return res.status(403).json({ error: 'Tu cuenta debe estar aprobada.' });
-    return res.status(200).json({ inscripcion: entries[0] });
+    if (!rows.length) fail(409, 'Alguien actualizó el torneo. Intenta nuevamente.');
+    const registration = data.entries[account.id];
+    return res.status(200).json({
+      torneo: active ? publicState(rows[0]) : null,
+      ...(accion === 'inscribir' && { inscripcion: { liga: registration.liga, equipo: registration.equipo } }),
+    });
   } catch (error) {
     const status = Number(error.status) || 500;
     if (status >= 500) {
-      console.error('Error de inscripción PvP', error);
-      return res.status(503).json({ error: 'El servicio de inscripción no está disponible. Intenta de nuevo.' });
+      console.error('Error de torneo PvP', error);
+      return res.status(503).json({ error: 'El servicio de torneos no está disponible. Intenta de nuevo.' });
     }
     return res.status(status).json({ error: error.message });
   }

@@ -85,6 +85,13 @@ const SCHEMA = [
     bio text NOT NULL DEFAULT '',
     creada timestamptz NOT NULL DEFAULT now()
   )`,
+  `CREATE TABLE IF NOT EXISTS pvp_torneos (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    version integer NOT NULL DEFAULT 0,
+    activo boolean NOT NULL DEFAULT true,
+    data jsonb NOT NULL
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS pvp_un_torneo_activo ON pvp_torneos (activo) WHERE activo`,
   `CREATE TABLE IF NOT EXISTS pvp_inscripciones (
     cuenta_id text PRIMARY KEY REFERENCES cuentas(id) ON DELETE CASCADE,
     liga text NOT NULL CHECK (liga IN ('super', 'ultra', 'master')),

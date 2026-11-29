@@ -2,87 +2,16 @@
 import Layout from '../layouts/Layout.astro';
 import { leagues as registrationLeagues } from '../data/pvp-registration.js';
 
-const moveTypes = {
-  Tierra: ['Disparo Lodo', 'Terremoto', 'Filo del Abismo'],
-  Agua: ['Hidrocañón', 'Burbuja', 'Surf'],
-  Hielo: ['Rayo Hielo'],
-  Hada: ['Carantoña', 'Fuerza Lunar', 'Encanto'],
-  Acero: ['Ala de Acero', 'Puño Bala', 'Puño Meteoro', 'Cabeza de Hierro'],
-  Volador: ['Ataque Aéreo', 'Pájaro Osado', 'Ataque Ala'],
-  Eléctrico: ['Chispa', 'Rayo'],
-  Fantasma: ['Garra Umbría'],
-  Siniestro: ['Juego Sucio', 'Alarido', 'Pulso Umbrío'],
-  Normal: ['Retribución', 'Fijar Blanco'],
-  Dragón: ['Dragoaliento', 'Garra Dragón'],
-  Psíquico: ['Psicocorte', 'Onda Mental'],
-  Planta: ['Hierba Lazo'],
-  Fuego: ['Anillo Ígneo', 'Calcinación', 'Nitrocarga'],
-  Lucha: ['Onda Certera'],
-  Roca: ['Poder Pasado'],
-};
-const typeColors = ['#f3ad74', '#82b9ff', '#9ce4e9', '#ffa8e0', '#a5d4d9', '#a7c6fa', '#ffe37f', '#c3acff', '#d0bdc8', '#d0d7dc', '#abc1ff', '#ff9eb3', '#a7e89b', '#ffad7f', '#ffa4a8', '#e3d3a0'];
-const typeByMove = new Map(Object.entries(moveTypes).flatMap(([type, moves], index) =>
-  moves.map(move => [move, { type, color: typeColors[index] }] as const)
-));
 
-const leagueExtras = ['KiraGO', 'ÁmbarGO', 'CiroGO', 'DunaGO', 'EcoGO', 'FaroGO', 'GaiaGO', 'HugoGO', 'IrisGO', 'JadeGO', 'KaiGO', 'LuzGO'];
-
-const reportingInstructions = 'Graben la pantalla durante cada combate. Al terminar el encuentro, envíen el marcador y el video a Ronny Martinez, administrador de la comunidad Emerald City.';
-
-function buildPreviewBracket(trainers: string[]) {
-  const size = 2 ** Math.ceil(Math.log2(trainers.length));
-  let seeds = [1, 2];
-  for (let roundSize = 4; roundSize <= size; roundSize *= 2) {
-    seeds = seeds.flatMap(seed => [seed, roundSize + 1 - seed]);
-  }
-  const slots = seeds.map(seed => trainers[seed - 1]);
-  return [slots.slice(0, size / 2), slots.slice(size / 2)].map(half => {
-    const rounds = [half.map(trainer => trainer ?? 'Pase libre')];
-    let remaining = half;
-    while (remaining.length > 1) {
-      // Winners are illustrative until the preview is connected to tournament results.
-      remaining = remaining.filter((_, index) => index % 2 === 0).map((trainer, index) => trainer ?? remaining[index * 2 + 1]);
-      rounds.push(remaining);
-    }
-    return rounds;
-  });
-}
-
-const leagues = [
-  { name: 'Liga Súper', extraCount: 4, limit: 'Hasta 1.500 PC', players: ['LunaGO', 'NicoGO', 'SolGO', 'MikaGO'], team: [
-    [260, 'Swampert', 1498, 'Oscuro', 'Disparo Lodo · Hidrocañón · Terremoto'],
-    [184, 'Azumarill', 1499, '', 'Burbuja · Rayo Hielo · Carantoña'],
-    [227, 'Skarmory', 1496, '', 'Ala de Acero · Ataque Aéreo · Pájaro Osado'],
-    [171, 'Lanturn', 1497, '', 'Chispa · Surf · Rayo'],
-    [302, 'Sableye', 1494, 'Purificado', 'Garra Umbría · Juego Sucio · Retribución'],
-    [334, 'Altaria', 1495, '', 'Dragoaliento · Ataque Aéreo · Fuerza Lunar'],
-  ] },
-  { name: 'Liga Ultra', extraCount: 2, limit: 'Hasta 2.500 PC', players: ['RíoGO', 'VegaGO', 'LeoGO', 'NubeGO'], team: [
-    [260, 'Swampert', 2497, 'Oscuro', 'Disparo Lodo · Hidrocañón'],
-    [488, 'Cresselia', 2493, '', 'Psicocorte · Hierba Lazo'],
-    [6, 'Charizard', 2498, '', 'Ataque Ala · Anillo Ígneo'],
-    [379, 'Registeel', 2492, '', 'Fijar Blanco · Onda Certera'],
-    [663, 'Talonflame', 2499, '', 'Calcinación · Nitrocarga'],
-    [359, 'Absol', 2490, '', 'Alarido · Pulso Umbrío'],
-  ] },
-  { name: 'Liga Máster', extraCount: 8, limit: 'Sin tope de PC', players: ['VeraGO', 'AtlasGO', 'ZetaGO', 'NoaGO'], team: [
-    [149, 'Dragonite', 4119, 'Oscuro', 'Dragoaliento · Garra Dragón'],
-    [376, 'Metagross', 4286, '', 'Puño Bala · Puño Meteoro'],
-    [483, 'Dialga', 4565, '', 'Dragoaliento · Cabeza de Hierro'],
-    [150, 'Mewtwo', 4724, '', 'Psicocorte · Onda Mental'],
-    [383, 'Groudon', 4652, '', 'Disparo Lodo · Filo del Abismo'],
-    [468, 'Togekiss', 3767, '', 'Encanto · Poder Pasado'],
-  ] },
-];
 ---
 
-<Layout title="Torneos PvP | Emerald City" description="Vista previa de los torneos de Pokémon GO de Emerald City.">
-  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8" id="pvp-preview">
+<Layout title="Torneos PvP | Emerald City" description="Torneos de Pokémon GO de Emerald City.">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8" id="pvp-tournament">
     <section class="rounded-3xl border border-emerald-400/30 bg-gradient-to-br from-emerald-950 via-zinc-900 to-zinc-950 p-6 sm:p-10">
-      <p class="text-sm font-bold uppercase tracking-widest text-emerald-300">Pokémon GO · Vista previa</p>
+      <p class="text-sm font-bold uppercase tracking-widest text-emerald-300">Pokémon GO</p>
       <h1 class="mt-2 text-4xl sm:text-6xl font-black text-white">TORNEOS <span class="text-emerald-400">PVP</span></h1>
-      <p class="mt-2 text-lg text-zinc-300">Copa Esmeralda · Torneo de ejemplo</p>
-      <button type="button" id="pvp-join" class="mt-5 rounded-xl bg-emerald-400 px-5 py-3 font-black text-zinc-950 hover:bg-emerald-300">Inscribirme en el torneo</button>
+      <p id="pvp-current" class="mt-2 text-lg text-zinc-300" role="status">Cargando torneos…</p>
+      <button type="button" id="pvp-join" hidden class="mt-5 rounded-xl bg-emerald-400 px-5 py-3 font-black text-zinc-950 hover:bg-emerald-300">Inscribirme en el torneo</button>
       <dialog id="pvp-registration" aria-labelledby="pvp-registration-title" class="max-h-[85vh] w-[calc(100%-2rem)] max-w-4xl rounded-2xl border border-emerald-500/40 bg-zinc-900 p-4 text-white backdrop:bg-black/70 sm:p-6">
         <div class="flex items-center justify-between gap-3">
           <h2 id="pvp-registration-title" class="text-xl font-black">Inscripción al torneo</h2>
@@ -142,119 +71,25 @@ const leagues = [
       </dialog>
     </section>
 
-    <div class="grid grid-cols-3 gap-2" role="group" aria-label="Liga del torneo">
-      {leagues.map(({ name }, index) => (
-        <button type="button" data-league={index} aria-pressed={index === 0 ? 'true' : 'false'} class="league rounded-xl border border-emerald-500/40 px-2 py-3 font-bold">{name}</button>
+    <div data-leagues hidden class="grid grid-cols-3 gap-2" role="group" aria-label="Liga del torneo">
+      {Object.entries(registrationLeagues).map(([id, { name }], index) => (
+        <button type="button" data-league={index} data-id={id} aria-pressed={index === 0 ? 'true' : 'false'} class="league rounded-xl border border-emerald-500/40 px-2 py-3 font-bold">{name}</button>
       ))}
     </div>
-
-    {leagues.map(({ name, limit, players, extraCount, team }, index) => {
-      const trainers = [...players, ...leagueExtras.slice(0, extraCount)];
-      const halves = buildPreviewBracket(trainers);
-      const first = halves[0].at(-1)?.[0];
-      const second = halves[1].at(-1)?.[0];
-      const rounds = halves[0].length;
-      const width = 138;
-      const columnStep = 166;
-      const center = rounds * columnStep + 38;
-      const chartWidth = center * 2;
-      const chartHeight = 174 + halves[0][0].length * 56;
-      const column = (side: number, round: number) => side === 0
-        ? 24 + round * columnStep
-        : chartWidth - 24 - width - round * columnStep;
-      const row = (round: number, index: number) => 110 + ((index + 0.5) * 2 ** round - 0.5) * 56;
-      const message = `¡Hola! ¿Cuándo jugamos nuestro encuentro de la Copa Esmeralda (${name})? ${reportingInstructions}`;
-      const whatsapp = `https://wa.me/?text=${encodeURIComponent(message)}`;
-      return (
-      <div data-panel={index} hidden={index !== 0} class="space-y-8">
-        <section class="rounded-2xl border border-emerald-500/25 bg-zinc-900/80 p-5 sm:p-7">
-          <div class="flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <h2 class="text-2xl font-black text-white">Cuadro de eliminatorias</h2>
-              <p class="text-zinc-300">{limit} · Al mejor de 3</p>
-            </div>
-            <button type="button" data-export data-name={name} class="rounded-xl border border-emerald-500/40 px-4 py-2 font-bold text-emerald-300 hover:bg-emerald-500/10">Descargar clasificación (PNG)</button>
-          </div>
-          <div class="mt-5 overflow-x-auto rounded-xl focus-visible:outline focus-visible:outline-emerald-400" tabindex="0" aria-label="Cuadro desplazable de eliminatorias">
-            <svg data-bracket xmlns="http://www.w3.org/2000/svg" viewBox={`0 0 ${chartWidth} ${chartHeight}`} width={chartWidth} height={chartHeight} class="h-auto w-full" style={`min-width:${chartWidth * 0.8}px`} role="img" aria-label={name + ': cuadro de ' + trainers.length + ' entrenadores de ejemplo. Final: ' + first + ' contra ' + second + '. Podio por definir.'}>
-              <rect width={chartWidth} height={chartHeight} rx="16" fill="#091713" />
-              <text x={center} y="39" fill="#a7f3d0" text-anchor="middle" font-family="system-ui" font-size="23" font-weight="800">COPA ESMERALDA · {name.toUpperCase()}</text>
-              <text x={center} y="66" fill="#cbd5d1" text-anchor="middle" font-family="system-ui" font-size="15">{trainers.length} JUGADORES · CUADRO DE EJEMPLO</text>
-              {halves.map((rounds, side) => rounds.map((trainers, round) => {
-                const x = column(side, round);
-                const remainingRounds = rounds - 1 - round;
-                const label = ['Finalista', 'Semifinal', 'Cuartos', 'Octavos'][remainingRounds] ?? `Ronda ${round + 1}`;
-                return (
-                  <g font-family="system-ui">
-                    <text x={x + width / 2} y="92" text-anchor="middle" font-size="14" fill="#b6c9c0">{label}</text>
-                    {trainers.map((trainer, index) => {
-                      const y = row(round, index);
-                      const fromX = side === 0 ? x + width : x;
-                      const isFinalist = round === rounds - 1;
-                      const nextColumn = column(side, round + 1);
-                      const endX = isFinalist ? center : nextColumn + (side === 0 ? 0 : width);
-                      const endY = isFinalist ? y + 16 : row(round + 1, Math.floor(index / 2)) + 16;
-                      const middleX = (fromX + endX) / 2;
-                      return (
-                        <g>
-                          <path d={`M ${fromX} ${y + 16} H ${middleX} V ${endY} H ${endX}`} fill="none" stroke="#6da78f" stroke-width="1.5" />
-                          <rect x={x} y={y} width={width} height="32" rx="6" fill={isFinalist ? '#174c38' : '#142b23'} stroke="#386b57" />
-                          <text x={x + width / 2} y={y + 21} text-anchor="middle" fill="#f4f4f5" font-size="15" font-weight={isFinalist ? '750' : '550'}>{trainer}</text>
-                        </g>
-                      );
-                    })}
-                  </g>
-                );
-              }))}
-              <rect x={center - 40} y={row(rounds - 1, 0) - 12} width="80" height="56" rx="9" fill="#164535" stroke="#6ee7b7" />
-              <text x={center} y={row(rounds - 1, 0) + 21} text-anchor="middle" font-family="system-ui" fill="#a7f3d0" font-size="17" font-weight="800">FINAL</text>
-              {['1.er lugar', '2.º lugar', '3.er lugar'].map((label, index) => (
-                <g font-family="system-ui" text-anchor="middle">
-                  <text x={center + (index - 1) * 192} y={chartHeight - 46} font-size="16" font-weight="800" fill={['#fcd777', '#d1dae1', '#f7b48b'][index]}>{label}</text>
-                  <text x={center + (index - 1) * 192} y={chartHeight - 24} font-size="15" fill="#e4e4e7">Por definir</text>
-                </g>
-              ))}
-            </svg>
-          </div>
-          <p class="mt-3 text-sm text-zinc-300">Eliminación directa al mejor de tres. Registra seis Pokémon y elige tres de tu equipo registrado por combate. Si faltan jugadores para completar el cuadro, se asignan pases libres en la primera ronda. El tercer lugar se decide en un encuentro entre los semifinalistas eliminados.</p>
-          <p data-export-error hidden class="mt-2 text-sm text-red-300" role="alert">No se pudo descargar la imagen. Intenta de nuevo.</p>
-        </section>
-
-        <section>
-          <h2 class="mb-4 text-2xl font-black text-white">Equipo público de {first}</h2>
-          <div class="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-            {team.map(([id, pokemon, cp, variant, moves]) => (
-              <article class="rounded-xl border border-emerald-500/25 bg-gradient-to-b from-emerald-950/60 to-zinc-900 p-3">
-                <img width="96" height="96" class="mx-auto" loading="lazy" alt="" src={`https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${id}.png`} />
-                <h3 class="font-black text-white">{pokemon}</h3>
-                <p class="text-sm font-bold text-emerald-300">{cp} PC</p>
-                {variant && <p class="text-sm font-semibold text-purple-300">{variant}</p>}
-                <ul class="mt-2 space-y-2">
-                  {String(moves).split(' · ').map(move => {
-                    const info = typeByMove.get(move);
-                    return (
-                      <li class="text-sm text-zinc-200">
-                        <span class="block">{move}</span>
-                        {info && <span class="inline-flex items-center gap-1 rounded-full border px-2 text-xs" style={`color:${info.color};border-color:${info.color}66;background-color:${info.color}15`}>
-                          <span aria-hidden="true">●</span> {info.type}
-                        </span>}
-                      </li>
-                    );
-                  })}
-                </ul>
-              </article>
-            ))}
-          </div>
-        </section>
-        <section class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-500/25 bg-zinc-900 p-5">
-          <div><h2 class="font-black text-emerald-300">Próximo encuentro de ejemplo</h2><p>Final · {first} vs. {second}</p></div>
-          <p class="basis-full text-sm text-zinc-300">{reportingInstructions}</p>
-          <a href={whatsapp} target="_blank" rel="noopener noreferrer" class="rounded-xl border border-emerald-500/40 px-4 py-2 font-bold text-emerald-200 hover:bg-emerald-500/10">Coordinar por WhatsApp</a>
-          <p class="text-sm text-zinc-400">En esta vista de ejemplo, selecciona tú al destinatario en WhatsApp.</p>
-        </section>
-      </div>
-      );
-    })}
+    <section data-admin hidden class="space-y-3 rounded-2xl border border-emerald-500/25 bg-zinc-900 p-5">
+      <h2 class="text-xl font-black">Administrar torneo</h2>
+      <form data-open hidden class="space-y-3">
+        <label class="block max-w-sm">Nombre del torneo
+          <input required maxlength="80" name="titulo" class="pvp-field" placeholder="Copa Esmeralda" />
+        </label>
+        <button class="pvp-action">Abrir inscripciones</button>
+      </form>
+      <button type="button" data-start hidden class="pvp-action">Cerrar inscripciones e iniciar</button>
+      <button type="button" data-reset hidden class="pvp-action">Resetear torneo</button>
+      <div data-admin-matches class="space-y-3"></div>
+      <p data-admin-status role="status" class="text-sm text-emerald-200"></p>
+    </section>
+    <div data-tournament-view class="space-y-6"></div>
   </div>
 </Layout>
 
@@ -284,56 +119,18 @@ const leagues = [
   [data-pc-warning]:empty { display: none; }
   .pvp-field[aria-invalid="true"] { border-color: #f87171; background: #451a22; }
   .pvp-field { display: block; width: 100%; margin-top: .25rem; padding: .45rem .6rem; border: 1px solid #52525b; border-radius: .5rem; background: #18181b; color: #fafafa; }
+  .pvp-action { border: 1px solid #10b98180; border-radius: .65rem; padding: .5rem .85rem; color: #a7f3d0; font-weight: 700; }
   .league { background: rgb(24 24 27); color: rgb(228 228 231); }
   .league[aria-pressed="true"] { background: rgb(52 211 153); color: rgb(6 30 23); }
 </style>
 
 <script>
-  const preview = document.querySelector('#pvp-preview');
-  const leagues = preview?.querySelectorAll<HTMLButtonElement>('[data-league]');
-  const panels = preview?.querySelectorAll<HTMLElement>('[data-panel]');
-  leagues?.forEach(button => {
-    button.addEventListener('click', () => {
-      leagues.forEach(item => item.setAttribute('aria-pressed', String(item === button)));
-      panels?.forEach(panel => { panel.hidden = panel.dataset.panel !== button.dataset.league; });
-    });
-  });
-
   import { setupPvpRegistration } from '../scripts/pvpRegistration';
-  if (preview) setupPvpRegistration(preview);
+  import { setupPvpTournament } from '../scripts/pvpTournament';
 
-  preview?.querySelectorAll<HTMLButtonElement>('[data-export]').forEach(button => {
-    button.addEventListener('click', async () => {
-      const panel = button.closest('section');
-      const bracket = panel?.querySelector<SVGSVGElement>('svg[data-bracket]');
-      const error = panel?.querySelector<HTMLElement>('[data-export-error]');
-      if (!bracket || !error) return;
-
-      error.hidden = true;
-      button.disabled = true;
-      const svg = new XMLSerializer().serializeToString(bracket);
-      const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }));
-      try {
-        const image = new Image();
-        image.src = url;
-        await image.decode();
-        const canvas = document.createElement('canvas');
-        canvas.width = bracket.viewBox.baseVal.width * 2;
-        canvas.height = bracket.viewBox.baseVal.height * 2;
-        const context = canvas.getContext('2d');
-        if (!context) throw new Error('Canvas no disponible');
-        context.drawImage(image, 0, 0, canvas.width, canvas.height);
-
-        const link = document.createElement('a');
-        link.download = `copa-esmeralda-${button.dataset.name?.toLowerCase().replaceAll(' ', '-')}.png`;
-        link.href = canvas.toDataURL('image/png');
-        link.click();
-      } catch {
-        error.hidden = false;
-      } finally {
-        URL.revokeObjectURL(url);
-        button.disabled = false;
-      }
-    });
-  });
+  const root = document.querySelector('#pvp-tournament');
+  if (root) {
+    setupPvpRegistration(root);
+    setupPvpTournament(root);
+  }
 </script>

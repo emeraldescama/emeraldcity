@@ -20,7 +20,7 @@ type Entry = { liga: League; equipo: Slot[] };
 
 type Choice = { id: string; name: string; search: string; detail?: string; type?: string; dex?: number; sprite?: number };
 
-function typeBadge(type: string, name: string) {
+export function typeBadge(type: string, name: string) {
   const badge = document.createElement('span');
   badge.className = 'inline-flex items-center gap-1.5 whitespace-nowrap';
   const icon = document.createElement('img');
@@ -130,6 +130,7 @@ export function setupPvpRegistration(root: Element) {
   const submit = form.querySelector<HTMLButtonElement>('[type=submit]')!;
   let preview = false;
   let trainer = '';
+  let tournamentId = '';
   let saved: Entry | null = null;
 
   const slots = [...form.querySelectorAll<HTMLFieldSetElement>('[data-pokemon-slot]')].map(slot => {
@@ -245,6 +246,8 @@ export function setupPvpRegistration(root: Element) {
         signIn.hidden = response.status !== 401;
         throw new Error(data.error);
       }
+      if (data.torneo?.phase !== 'open') throw new Error('Las inscripciones están cerradas.');
+      tournamentId = data.torneo.id;
       preview = false;
       trainer = data.entrenador;
       saved = data.inscripcion;
@@ -268,13 +271,14 @@ export function setupPvpRegistration(root: Element) {
         return;
       }
       const response = await fetch('/api/torneos-pvp', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ liga, equipo }),
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ torneo: tournamentId, liga, equipo }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error);
       saved = data.inscripcion;
       showForm();
       result.textContent = 'Inscripción guardada.';
+      root.dispatchEvent(new Event('pvp:updated'));
     } catch (error) {
       result.textContent = error instanceof Error ? error.message : 'No se pudo guardar la inscripción.';
     } finally {
