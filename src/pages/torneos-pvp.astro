@@ -1,5 +1,6 @@
 ---
 import Layout from '../layouts/Layout.astro';
+import { leagues as registrationLeagues } from '../data/pvp-registration.js';
 
 const moveTypes = {
   Tierra: ['Disparo Lodo', 'Terremoto', 'Filo del Abismo'],
@@ -82,10 +83,49 @@ const leagues = [
       <h1 class="mt-2 text-4xl sm:text-6xl font-black text-white">TORNEOS <span class="text-emerald-400">PVP</span></h1>
       <p class="mt-2 text-lg text-zinc-300">Copa Esmeralda · Torneo de ejemplo</p>
       <button type="button" id="pvp-join" class="mt-5 rounded-xl bg-emerald-400 px-5 py-3 font-black text-zinc-950 hover:bg-emerald-300">Inscribirme en el torneo</button>
-      <dialog id="pvp-registration" aria-labelledby="pvp-registration-title" class="max-w-sm rounded-2xl border border-emerald-500/40 bg-zinc-900 p-6 text-white backdrop:bg-black/70">
-        <h2 id="pvp-registration-title" class="text-xl font-black">Inscripción al torneo</h2>
-        <p class="mt-2 text-zinc-300">Esta copa es de ejemplo. Las inscripciones todavía no están abiertas.</p>
-        <form method="dialog"><button class="mt-4 rounded-xl border border-emerald-500/40 px-4 py-2 text-emerald-300">Cerrar</button></form>
+      <dialog id="pvp-registration" aria-labelledby="pvp-registration-title" class="max-h-[85vh] w-[calc(100%-2rem)] max-w-4xl rounded-2xl border border-emerald-500/40 bg-zinc-900 p-4 text-white backdrop:bg-black/70 sm:p-6">
+        <div class="flex items-center justify-between gap-3">
+          <h2 id="pvp-registration-title" class="text-xl font-black">Inscripción al torneo</h2>
+          <form method="dialog"><button class="rounded-xl border border-emerald-500/40 px-4 py-2 text-emerald-300">Cerrar</button></form>
+        </div>
+        <p class="mt-2 text-zinc-300" id="pvp-registration-status" role="status"></p>
+        <a href="/cuenta" id="pvp-sign-in" hidden class="mt-3 text-emerald-300 underline">Ir a Mi cuenta</a>
+        <button type="button" id="pvp-admin-preview" hidden class="mt-3 rounded-xl border border-emerald-500/40 px-4 py-2 text-emerald-300">Ver como participante</button>
+        <form id="pvp-entry" hidden class="mt-4 space-y-4">
+          <label class="block max-w-xs">Liga
+            <select name="liga" required class="pvp-field">
+              {Object.entries(registrationLeagues).map(([id, league]) => (
+                <option value={id}>{league.name} · {league.max ? `hasta ${league.max} PC` : 'sin tope de PC'}</option>
+              ))}
+            </select>
+          </label>
+          <div class="grid gap-4 sm:grid-cols-2">
+            {Array.from({ length: 6 }, (_, index) => (
+              <fieldset class="min-w-0 space-y-2 rounded-xl border border-zinc-700 p-3" data-pokemon-slot>
+                <legend class="px-1 font-bold text-emerald-300">Pokémon {index + 1}</legend>
+                <label class="block">Buscar por nombre o forma
+                  <input data-search type="search" list="pvp-species" required autocomplete="off" class="pvp-field" placeholder="Ej. Swampert" />
+                </label>
+                <div class="grid grid-cols-2 gap-2">
+                  <label>PC<input name="pc" type="number" min="10" step="1" required class="pvp-field" /></label>
+                  <label>Variante
+                    <select name="variant" class="pvp-field">
+                      <option value="normal">Normal</option>
+                      <option value="shadow" disabled>Oscuro</option>
+                      <option value="purified" disabled>Purificado</option>
+                    </select>
+                  </label>
+                </div>
+                <label class="block">Ataque rápido<select name="fast" required class="pvp-field"></select></label>
+                <label class="block">Ataque cargado<select name="charged" required class="pvp-field"></select></label>
+                <label class="block">Segundo cargado (opcional)<select name="second" class="pvp-field"></select></label>
+              </fieldset>
+            ))}
+          </div>
+          <datalist id="pvp-species"></datalist>
+          <p role="status" id="pvp-entry-result" class="text-emerald-200"></p>
+          <button type="submit" class="rounded-xl bg-emerald-400 px-5 py-3 font-black text-zinc-950 hover:bg-emerald-300">Confirmar inscripción</button>
+        </form>
       </dialog>
     </section>
 
@@ -206,6 +246,7 @@ const leagues = [
 </Layout>
 
 <style>
+  .pvp-field { display: block; width: 100%; margin-top: .25rem; padding: .45rem .6rem; border: 1px solid #52525b; border-radius: .5rem; background: #18181b; color: #fafafa; }
   .league { background: rgb(24 24 27); color: rgb(228 228 231); }
   .league[aria-pressed="true"] { background: rgb(52 211 153); color: rgb(6 30 23); }
 </style>
@@ -221,8 +262,8 @@ const leagues = [
     });
   });
 
-  const registration = preview?.querySelector<HTMLDialogElement>('#pvp-registration');
-  preview?.querySelector('#pvp-join')?.addEventListener('click', () => registration?.showModal());
+  import { setupPvpRegistration } from '../scripts/pvpRegistration';
+  if (preview) setupPvpRegistration(preview);
 
   preview?.querySelectorAll<HTMLButtonElement>('[data-export]').forEach(button => {
     button.addEventListener('click', async () => {

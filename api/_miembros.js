@@ -85,6 +85,11 @@ const SCHEMA = [
     bio text NOT NULL DEFAULT '',
     creada timestamptz NOT NULL DEFAULT now()
   )`,
+  `CREATE TABLE IF NOT EXISTS pvp_inscripciones (
+    cuenta_id text PRIMARY KEY REFERENCES cuentas(id) ON DELETE CASCADE,
+    liga text NOT NULL CHECK (liga IN ('super', 'ultra', 'master')),
+    equipo jsonb NOT NULL
+  )`,
   `CREATE TABLE IF NOT EXISTS foro_temas (
     id text PRIMARY KEY,
     categoria text NOT NULL,
