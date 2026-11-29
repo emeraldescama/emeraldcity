@@ -1,0 +1,144 @@
+---
+import Layout from '../layouts/Layout.astro';
+
+const leagues = [
+  { name: 'Liga Súper', limit: 'Hasta 1.500 PC', players: ['LunaGO', 'NicoGO', 'SolGO', 'MikaGO'], team: [
+    [260, 'Swampert', 1498, 'Oscuro', 'Disparo Lodo · Hidrocañón · Terremoto'],
+    [184, 'Azumarill', 1499, '', 'Burbuja · Rayo Hielo · Carantoña'],
+    [227, 'Skarmory', 1496, '', 'Ala de Acero · Ataque Aéreo · Pájaro Osado'],
+    [171, 'Lanturn', 1497, '', 'Chispa · Surf · Rayo'],
+    [302, 'Sableye', 1494, 'Purificado', 'Garra Umbría · Juego Sucio · Retribución'],
+    [334, 'Altaria', 1495, '', 'Dragoaliento · Ataque Aéreo · Fuerza Lunar'],
+  ] },
+  { name: 'Liga Ultra', limit: 'Hasta 2.500 PC', players: ['RíoGO', 'VegaGO', 'LeoGO', 'NubeGO'], team: [
+    [260, 'Swampert', 2497, 'Oscuro', 'Disparo Lodo · Hidrocañón'],
+    [488, 'Cresselia', 2493, '', 'Psicocorte · Hierba Lazo'],
+    [6, 'Charizard', 2498, '', 'Ataque Ala · Anillo Ígneo'],
+    [379, 'Registeel', 2492, '', 'Fijar Blanco · Onda Certera'],
+    [663, 'Talonflame', 2499, '', 'Calcinación · Nitrocarga'],
+    [359, 'Absol', 2490, '', 'Alarido · Pulso Umbrío'],
+  ] },
+  { name: 'Liga Máster', limit: 'Sin tope de PC', players: ['VeraGO', 'AtlasGO', 'ZetaGO', 'NoaGO'], team: [
+    [149, 'Dragonite', 4119, 'Oscuro', 'Dragoaliento · Garra Dragón'],
+    [376, 'Metagross', 4286, '', 'Puño Bala · Puño Meteoro'],
+    [483, 'Dialga', 4565, '', 'Dragoaliento · Cabeza de Hierro'],
+    [150, 'Mewtwo', 4724, '', 'Psicocorte · Onda Mental'],
+    [383, 'Groudon', 4652, '', 'Disparo Lodo · Filo del Abismo'],
+    [468, 'Togekiss', 3767, '', 'Encanto · Poder Pasado'],
+  ] },
+];
+---
+
+<Layout title="Torneos PvP | Emerald City" description="Vista previa de los torneos de Pokémon GO de Emerald City.">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8" id="pvp-preview">
+    <section class="rounded-3xl border border-emerald-400/30 bg-gradient-to-br from-emerald-950 via-zinc-900 to-zinc-950 p-6 sm:p-10">
+      <p class="text-sm font-bold uppercase tracking-widest text-emerald-300">Pokémon GO · Vista previa</p>
+      <h1 class="mt-2 text-4xl sm:text-6xl font-black text-white">TORNEOS <span class="text-emerald-400">PVP</span></h1>
+      <p class="mt-2 text-lg text-zinc-300">Copa Esmeralda · Torneo de ejemplo</p>
+    </section>
+
+    <div class="grid grid-cols-3 gap-2" role="group" aria-label="Liga del torneo">
+      {leagues.map(({ name }, index) => (
+        <button type="button" data-league={index} aria-pressed={index === 0 ? 'true' : 'false'} class="league rounded-xl border border-emerald-500/40 px-2 py-3 font-bold">{name}</button>
+      ))}
+    </div>
+
+    {leagues.map(({ name, limit, players: [first, second, third, fourth], team }, index) => (
+      <div data-panel={index} hidden={index !== 0} class="space-y-8">
+        <section class="rounded-2xl border border-emerald-500/25 bg-zinc-900/80 p-5 sm:p-7">
+          <div class="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <h2 class="text-2xl font-black text-white">Cuadro de eliminatorias</h2>
+              <p class="text-zinc-300">{limit} · Al mejor de 3</p>
+            </div>
+            <button type="button" data-export data-name={name} data-lines={JSON.stringify([
+              'Semifinal: ' + first + ' 2–1 ' + third,
+              'Semifinal: ' + second + ' 2–0 ' + fourth,
+              'Final: ' + first + ' vs. ' + second,
+              'Campeón: Por definir',
+            ])} class="rounded-xl border border-emerald-500/40 px-4 py-2 font-bold text-emerald-300 hover:bg-emerald-500/10">Descargar clasificación (PNG)</button>
+          </div>
+          <div class="mt-6 grid gap-4 sm:grid-cols-3 sm:items-center">
+            {[
+              { title: 'Semifinales', games: [[[first, '2'], [third, '1']], [[second, '2'], [fourth, '0']]] },
+              { title: 'Final', games: [[[first, '—'], [second, '—']]] },
+              { title: 'Campeón', games: [[['Por definir', '']]] },
+            ].map(({ title, games }) => (
+              <div class="space-y-2">
+                <h3 class="font-bold text-emerald-300">{title}</h3>
+                {games.map(game => (
+                  <div class="divide-y divide-zinc-700 rounded-xl border border-zinc-700 bg-zinc-950/75">
+                    {game.map(([trainer, score]) => <div class="flex justify-between gap-2 px-3 py-2"><span>{trainer}</span><strong class="text-emerald-300">{score}</strong></div>)}
+                  </div>
+                ))}
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <section>
+          <h2 class="mb-4 text-2xl font-black text-white">Equipo público de {first}</h2>
+          <div class="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+            {team.map(([id, pokemon, cp, variant, moves]) => (
+              <article class="rounded-xl border border-emerald-500/25 bg-gradient-to-b from-emerald-950/60 to-zinc-900 p-3">
+                <img width="96" height="96" class="mx-auto" loading="lazy" alt="" src={`https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${id}.png`} />
+                <h3 class="font-black text-white">{pokemon}</h3>
+                <p class="text-sm font-bold text-emerald-300">{cp} PC</p>
+                {variant && <p class="text-sm font-semibold text-purple-300">{variant}</p>}
+                <p class="mt-1 text-sm text-zinc-300">{moves}</p>
+              </article>
+            ))}
+          </div>
+        </section>
+        <section class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-500/25 bg-zinc-900 p-5">
+          <div><h2 class="font-black text-emerald-300">Próximo encuentro de ejemplo</h2><p>Final · {first} vs. {second}</p></div>
+          <button type="button" disabled class="rounded-xl border border-emerald-500/40 px-4 py-2 font-bold text-emerald-200 opacity-60">Coordinar por WhatsApp</button>
+        </section>
+      </div>
+    ))}
+  </div>
+</Layout>
+
+<style>
+  .league { background: rgb(24 24 27); color: rgb(228 228 231); }
+  .league[aria-pressed="true"] { background: rgb(52 211 153); color: rgb(6 30 23); }
+</style>
+
+<script>
+  const preview = document.querySelector('#pvp-preview');
+  const leagues = preview?.querySelectorAll<HTMLButtonElement>('[data-league]');
+  const panels = preview?.querySelectorAll<HTMLElement>('[data-panel]');
+  leagues?.forEach(button => {
+    button.addEventListener('click', () => {
+      leagues.forEach(item => item.setAttribute('aria-pressed', String(item === button)));
+      panels?.forEach(panel => { panel.hidden = panel.dataset.panel !== button.dataset.league; });
+    });
+  });
+
+  preview?.querySelectorAll<HTMLButtonElement>('[data-export]').forEach(button => {
+    button.addEventListener('click', () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 960;
+      canvas.height = 400;
+      const context = canvas.getContext('2d');
+      if (!context) return;
+
+      context.fillStyle = '#101c18';
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.font = 'bold 36px system-ui';
+      context.fillStyle = '#6ee7b7';
+      context.fillText(`Copa Esmeralda · ${button.dataset.name}`, 40, 65);
+      context.font = '24px system-ui';
+      context.fillStyle = '#f4f4f5';
+      const lines: string[] = JSON.parse(button.dataset.lines ?? '[]');
+      ['Clasificación de ejemplo', ...lines].forEach((line, index) => {
+        context.fillText(line, 40, 125 + index * 48);
+      });
+
+      const link = document.createElement('a');
+      link.download = 'clasificacion-pvp.png';
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+    });
+  });
+</script>
