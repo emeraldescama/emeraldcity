@@ -87,23 +87,30 @@ function bracketSvg(tournament: Tournament, bracket: Bracket, league: League, na
   return svg;
 }
 
-async function download(svg: SVGSVGElement) {
-  const xml = new XMLSerializer().serializeToString(svg);
+async function exportPng(svg: SVGSVGElement) {
+  const copy = svg.cloneNode(true) as SVGSVGElement;
+  copy.removeAttribute('class');
+  copy.removeAttribute('style');
+  const xml = new XMLSerializer().serializeToString(copy);
   const url = URL.createObjectURL(new Blob([xml], { type: 'image/svg+xml;charset=utf-8' }));
   try {
     const image = new Image();
-    image.src = url;
-    await image.decode();
+    await new Promise<void>((resolve, reject) => {
+      image.onload = () => resolve();
+      image.onerror = () => reject(new Error('No se pudo cargar el cuadro.'));
+      image.src = url;
+    });
     const canvas = document.createElement('canvas');
-    canvas.width = svg.viewBox.baseVal.width * 2;
-    canvas.height = svg.viewBox.baseVal.height * 2;
+    const { width, height } = svg.viewBox.baseVal;
+    const scale = Math.min(2, 4096 / Math.max(width, height));
+    canvas.width = Math.round(width * scale);
+    canvas.height = Math.round(height * scale);
     const context = canvas.getContext('2d');
     if (!context) throw new Error('No se pudo generar el PNG.');
     context.drawImage(image, 0, 0, canvas.width, canvas.height);
-    const link = el('a');
-    link.download = 'clasificacion-pvp.png';
-    link.href = canvas.toDataURL('image/png');
-    link.click();
+    return await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('No se pudo generar el PNG.')), 'image/png');
+    });
   } finally { URL.revokeObjectURL(url); }
 }
 
@@ -195,6 +202,7 @@ export function setupPvpTournament(root: Element) {
   let league: League = 'super';
   let busy = false;
   let dataRevision = 0;
+  let pngUrl: string | null = null;
 
   async function read(personal = false) {
     const revision = dataRevision;
@@ -250,6 +258,10 @@ export function setupPvpTournament(root: Element) {
     join.hidden = tournament?.phase !== 'open';
     tabs.hidden = !tournament;
     adminMatches.replaceChildren();
+    if (pngUrl) {
+      URL.revokeObjectURL(pngUrl);
+      pngUrl = null;
+    }
     view.replaceChildren();
     if (!tournament) {
       status.textContent = 'Todavía no hay un torneo abierto.';
@@ -288,13 +300,30 @@ export function setupPvpTournament(root: Element) {
     const exportButton = el('button', 'rounded-xl border border-emerald-500/40 px-4 py-2 font-bold text-emerald-300', 'Descargar clasificación (PNG)');
     const exportError = el('p', 'text-sm text-red-300');
     exportError.setAttribute('role', 'status');
+    const savePng = el('a', 'font-bold text-emerald-300 underline', 'Guardar imagen PNG');
+    savePng.download = 'clasificacion-pvp.png';
+    const openPng = el('a', 'text-sm text-zinc-200 underline', 'Abrir imagen');
+    openPng.target = '_blank';
+    openPng.rel = 'noopener noreferrer';
+    const exportLinks = el('div', 'space-x-4');
+    exportLinks.hidden = true;
+    exportLinks.append(savePng, openPng);
     exportButton.addEventListener('click', async () => {
       exportButton.disabled = true;
       exportError.textContent = '';
-      try { await download(image); } catch { exportError.textContent = 'No se pudo descargar la imagen.'; }
-      finally { exportButton.disabled = false; }
+      try {
+        const png = await exportPng(image);
+        if (!panel.isConnected) return;
+        pngUrl = URL.createObjectURL(png);
+        savePng.href = openPng.href = pngUrl;
+        exportLinks.hidden = false;
+        exportButton.hidden = true;
+        savePng.focus();
+      } catch {
+        exportError.textContent = 'No se pudo preparar la imagen. Vuelve a intentarlo.';
+      } finally { exportButton.disabled = false; }
     });
-    panel.append(exportButton, scroll, exportError);
+    panel.append(exportButton, exportLinks, scroll, exportError);
     const encounters = [...bracket.rounds.flat(), ...(bracket.third ? [bracket.third] : [])];
     const rankings = el('section', 'space-y-2 rounded-xl border border-zinc-700 p-4');
     rankings.append(el('h3', 'font-black', 'Posiciones'));
