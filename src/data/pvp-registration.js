@@ -90,6 +90,9 @@ export function validateEntry(leagueId, team, rules = unrestrictedRules) {
     const dex = pokemon[id].dex;
     if (used.has(dex)) throw new Error(`${label}: no se puede repetir una especie.`);
     used.add(dex);
+    if (typeof fast !== 'string' || !fast.trim() || typeof charged !== 'string' || !charged.trim()) {
+      throw new Error(`${label}: el ataque rápido y el primer ataque cargado son obligatorios.`);
+    }
     if (!pool.fast.includes(fast) || !pool.charged.includes(charged) ||
         (second !== '' && (!pool.charged.includes(second) || second === charged))) {
       throw new Error(`${label}: selecciona ataques válidos y cargados diferentes.`);

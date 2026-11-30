@@ -1,6 +1,6 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import { sameOrigin } from './_cookies.js';
-import { DbError, run } from './_miembros.js';
+import { DbError, normalizePhone, run } from './_miembros.js';
 import { currentAccount } from './_sesion.js';
 import { leagues, unrestrictedRules, validateEntry, validateRules } from '../src/data/pvp-registration.js';
 import { generateBracket, resolveBracket } from '../src/data/pvp-bracket.js';
@@ -15,6 +15,33 @@ function accountEntries(entries, accountId) {
   return Object.fromEntries(Object.keys(leagues).flatMap(liga => {
     const entry = entries[`${accountId}:${liga}`] ?? (legacy?.liga === liga ? legacy : null);
     return entry ? [[liga, entry]] : [];
+  }));
+}
+
+async function opponentContacts(row, entries) {
+  if (row?.data.phase !== 'running') return {};
+  const { brackets, entries: participants, contactAccounts = {} } = row.data;
+  const contacts = Object.entries(entries).flatMap(([liga, entry]) => {
+    if (!brackets[liga]) return [];
+    const match = matches(resolveBracket(brackets[liga])).find(match =>
+      match.ready && match.a && match.b && !match.score && [match.a, match.b].includes(entry.id),
+    );
+    if (!match) return [];
+    const rival = match.a === entry.id ? match.b : match.a;
+    const key = Object.keys(participants).find(key => participants[key].id === rival);
+    const accountId = key?.split(':')[0];
+    return accountId && contactAccounts[accountId] === true ? [{ liga, rival, accountId }] : [];
+  });
+  if (!contacts.length) return {};
+  const rows = await run(sql => sql.query(
+    `SELECT c.id, m.telefono FROM cuentas c JOIN miembros m ON m.id = c.miembro_id
+     WHERE c.id = ANY($1::text[]) AND c.estado = 'aprobada'`,
+    [contacts.map(contact => contact.accountId)],
+  ));
+  const phones = new Map(rows.map(row => [row.id, normalizePhone(row.telefono)]));
+  return Object.fromEntries(contacts.flatMap(({ liga, rival, accountId }) => {
+    const telefono = phones.get(accountId);
+    return telefono ? [[liga, { rival, telefono }]] : [];
   }));
 }
 
@@ -44,7 +71,7 @@ function shuffle(ids) {
 }
 
 export default async function handler(req, res) {
-  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('Cache-Control', 'private, no-store');
   if (!['GET', 'POST'].includes(req.method)) {
     res.setHeader('Allow', 'GET, POST');
     return res.status(405).json({ error: 'Método no permitido.' });
@@ -70,13 +97,15 @@ export default async function handler(req, res) {
         entrenador: account.entrenador, admin: isAdmin(account), torneo: publicState(row),
         participantes: Object.fromEntries(entries.map(([liga, entry]) => [liga, entry.id])),
         inscripciones: Object.fromEntries(entries.map(([liga, entry]) => [liga, entry.equipo])),
+        compartirWhatsapp: row?.data.contactAccounts?.[account.id] === true,
+        contrincantesWhatsapp: await opponentContacts(row, Object.fromEntries(entries)),
       });
     }
 
     const account = await currentAccount(req, res, { approved: true });
     if (account.estado !== 'aprobada') fail(403, 'Tu cuenta debe estar aprobada.');
     const { accion = 'inscribir', torneo, version, liga, equipo } = req.body ?? {};
-    if (accion !== 'inscribir' && !isAdmin(account)) fail(403, 'Solo un administrador puede gestionar torneos.');
+    if (!['inscribir', 'contacto'].includes(accion) && !isAdmin(account)) fail(403, 'Solo un administrador puede gestionar torneos.');
     if (accion === 'abrir') {
       const title = typeof req.body.titulo === 'string' ? req.body.titulo.trim() : '';
       if (!title || title.length > 80) fail(400, 'Escribe un nombre de torneo de 1 a 80 caracteres.');
@@ -93,7 +122,7 @@ export default async function handler(req, res) {
 
     const row = await activeTournament();
     if (!row || row.id !== torneo) fail(409, 'El torneo cambió. Actualiza la página y vuelve a intentarlo.');
-    if (accion !== 'inscribir' && row.version !== version) fail(409, 'El torneo se actualizó. Revisa los cambios antes de volver a intentarlo.');
+    if (!['inscribir', 'contacto'].includes(accion) && row.version !== version) fail(409, 'El torneo se actualizó. Revisa los cambios antes de volver a intentarlo.');
     const data = row.data;
     let active = true;
     if (accion === 'inscribir') {
@@ -107,6 +136,17 @@ export default async function handler(req, res) {
       // Only migrate the old key when editing its league, retaining its public participant ID.
       if (data.entries[account.id]?.liga === liga) delete data.entries[account.id];
       data.entries[`${account.id}:${liga}`] = { id, entrenador: account.entrenador, liga, equipo: team };
+      if (typeof req.body.compartirWhatsapp === 'boolean') {
+        data.contactAccounts ??= {};
+        data.contactAccounts[account.id] = req.body.compartirWhatsapp;
+      }
+    } else if (accion === 'contacto') {
+      if (data.phase !== 'running' || !Object.keys(accountEntries(data.entries, account.id)).length) {
+        fail(403, 'Debes estar inscrito en el torneo en curso.');
+      }
+      if (typeof req.body.compartirWhatsapp !== 'boolean') fail(400, 'Preferencia de WhatsApp no válida.');
+      data.contactAccounts ??= {};
+      data.contactAccounts[account.id] = req.body.compartirWhatsapp;
     } else if (accion === 'iniciar') {
       if (data.phase !== 'open') fail(409, 'El torneo ya comenzó.');
       for (const id of Object.keys(leagues)) {

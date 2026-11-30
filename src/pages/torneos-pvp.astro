@@ -55,7 +55,7 @@ import { leagues as registrationLeagues, types as pokemonTypeLabels } from '../d
                 <p id={`pvp-pc-warning-${index}`} data-pc-warning role="status" class="text-sm font-semibold text-red-300"></p>
                 {[
                   { key: 'fast', label: 'Ataque rápido', required: true },
-                  { key: 'charged', label: 'Ataque cargado', required: true },
+                  { key: 'charged', label: 'Primer ataque cargado', required: true },
                   { key: 'second', label: 'Segundo cargado (opcional)', required: false },
                 ].map(({ key, label, required }) => (
                   <div class="relative">
@@ -69,6 +69,10 @@ import { leagues as registrationLeagues, types as pokemonTypeLabels } from '../d
               </fieldset>
             ))}
           </div>
+          <label class="block text-sm text-zinc-200">
+            <input name="compartirWhatsapp" type="checkbox" class="mr-1 accent-emerald-400" />
+            Compartir mi WhatsApp solo con mis rivales asignados en este torneo.
+          </label>
           <p role="status" id="pvp-entry-result" class="text-emerald-200"></p>
           <button type="submit" class="rounded-xl bg-emerald-400 px-5 py-3 font-black text-zinc-950 hover:bg-emerald-300">Confirmar inscripción</button>
         </form>

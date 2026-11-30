@@ -127,6 +127,7 @@ export function setupPvpRegistration(root: Element) {
   const adminPreview = query<HTMLButtonElement>('#pvp-admin-preview');
   const league = form.querySelector<HTMLSelectElement>('[name=liga]')!;
   const submit = form.querySelector<HTMLButtonElement>('[type=submit]')!;
+  const share = form.querySelector<HTMLInputElement>('[name=compartirWhatsapp]')!;
   let preview = false;
   let trainer = '';
   let tournamentId = '';
@@ -277,6 +278,7 @@ export function setupPvpRegistration(root: Element) {
       preview = false;
       trainer = data.entrenador;
       saved = data.inscripciones ?? {};
+      share.checked = data.compartirWhatsapp === true;
       league.value = root.querySelector<HTMLButtonElement>('[data-league][aria-pressed=true]')?.dataset.id ?? 'super';
       adminPreview.hidden = !data.admin;
       showForm();
@@ -299,7 +301,7 @@ export function setupPvpRegistration(root: Element) {
         return;
       }
       const response = await fetch('/api/torneos-pvp', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ torneo: tournamentId, liga, equipo }),
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ torneo: tournamentId, liga, equipo, compartirWhatsapp: share.checked }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error);

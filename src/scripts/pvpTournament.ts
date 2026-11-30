@@ -137,11 +137,20 @@ function teamCard(player: Player) {
     item.append(el('h4', 'font-bold', species?.name ?? slot.id));
     const variant = { shadow: 'Oscuro', purified: 'Purificado', normal: 'Normal' }[slot.variant];
     item.append(el('p', 'text-sm text-emerald-300', `${slot.pc} PC · ${variant ?? ''}${slot.shiny ? ' · Shiny' : ''}`));
-    [slot.fast, slot.charged, slot.second].filter(Boolean).forEach(id => {
+    const selectedAttacks = [
+      { id: slot.fast, kind: 'Rápido' },
+      { id: slot.charged, kind: 'Cargado' },
+      ...(slot.second ? [{ id: slot.second, kind: 'Segundo cargado' }] : []),
+    ];
+    selectedAttacks.forEach(({ id, kind }) => {
+      if (!id) {
+        item.append(el('p', 'mt-1 text-sm text-red-300', `${kind}: sin registrar`));
+        return;
+      }
       const [label, type] = attacks.get(id) ?? [id, ''];
       const attack = el('p', 'mt-1 text-sm text-zinc-300');
       const attackName = id === 'FRUSTRATION' ? 'Frustración' : id === 'RETURN' ? 'Retribución' : label;
-      attack.append(el('span', 'block', attackName));
+      attack.append(el('span', 'block', `${kind}: ${attackName}`));
       if (type) attack.append(typeBadge(type, attackTypes.get(type) ?? type));
       item.append(attack);
     });
@@ -199,6 +208,11 @@ export function setupPvpTournament(root: Element) {
   let tournament: Tournament | null = null;
   let admin = false;
   let registeredIds: Partial<Record<League, string>> = {};
+  let whatsappContacts: Partial<Record<League, { rival: string; telefono: string }>> = {};
+  let sharingWhatsapp = false;
+  let signedIn = false;
+  let contactStatus = '';
+
   let league: League = 'super';
   let busy = false;
   let dataRevision = 0;
@@ -207,27 +221,41 @@ export function setupPvpTournament(root: Element) {
   async function read(personal = false) {
     const revision = dataRevision;
     const response = await fetch('/api/torneos-pvp' + (personal ? '' : '?publico=1'), { cache: 'no-store' });
-    if (personal && [401, 403].includes(response.status)) return;
+    if (personal && [401, 403].includes(response.status)) {
+      if (signedIn) {
+        signedIn = admin = sharingWhatsapp = false;
+        registeredIds = whatsappContacts = {};
+        render();
+        await read();
+      }
+      return;
+    }
     const data = await response.json();
     if (!response.ok) throw new Error(data.error ?? 'No se pudo cargar el torneo.');
-    if (personal) {
-      admin = data.admin;
-      registeredIds = data.participantes ?? {};
-    }
     const incoming: Tournament | null = data.torneo;
-    if (revision !== dataRevision || (incoming && tournament?.id === incoming.id && incoming.version < tournament.version)) {
-      if (personal) render();
-      return;
+    if (revision !== dataRevision || (incoming && tournament?.id === incoming.id && incoming.version < tournament.version)) return;
+    let personalChanged = false;
+    if (personal) {
+      const contacts = data.contrincantesWhatsapp ?? {};
+      const participants = data.participantes ?? {};
+      personalChanged = !signedIn || admin !== data.admin || sharingWhatsapp !== data.compartirWhatsapp ||
+        JSON.stringify(contacts) !== JSON.stringify(whatsappContacts) ||
+        JSON.stringify(participants) !== JSON.stringify(registeredIds);
+      signedIn = true;
+      admin = data.admin;
+      registeredIds = participants;
+      sharingWhatsapp = data.compartirWhatsapp === true;
+      whatsappContacts = contacts;
     }
     const changed = incoming?.id !== tournament?.id || incoming?.version !== tournament?.version;
     tournament = incoming;
-    if (changed || personal) render();
+    if (changed || personalChanged) render();
   }
 
-  async function update(action: string, fields: Record<string, unknown> = {}) {
+  async function update(action: string, fields: Record<string, unknown> = {}, feedback = adminStatus) {
     if (busy) return;
     busy = true;
-    adminStatus.textContent = 'Guardando…';
+    feedback.textContent = 'Guardando…';
     try {
       const response = await fetch('/api/torneos-pvp', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -237,6 +265,10 @@ export function setupPvpTournament(root: Element) {
       if (!response.ok) throw new Error(data.error ?? 'No se pudo guardar el cambio.');
       dataRevision++;
       tournament = data.torneo;
+      if (action === 'contacto') {
+        sharingWhatsapp = fields.compartirWhatsapp === true;
+        contactStatus = sharingWhatsapp ? 'WhatsApp compartido con tus rivales asignados.' : 'Dejaste de compartir tu WhatsApp.';
+      }
       render();
       if (action === 'abrir') {
         open.reset();
@@ -245,7 +277,7 @@ export function setupPvpTournament(root: Element) {
       }
       adminStatus.textContent = 'Cambio guardado.';
     } catch (error) {
-      if (error instanceof Error) adminStatus.textContent = error.message;
+      if (error instanceof Error) feedback.textContent = error.message;
       await read().catch(() => {});
     } finally { busy = false; }
   }
@@ -344,21 +376,37 @@ export function setupPvpTournament(root: Element) {
     const teams = el('section', 'space-y-3');
     teams.append(el('h2', 'text-2xl font-black', 'Equipos públicos'));
     players.forEach(player => teams.append(teamCard(player)));
-    view.append(teams);
 
     const own = registeredIds[league];
     const next = own && encounters.find(match => match.ready && match.a && match.b && !match.score && [match.a, match.b].includes(own));
-    if (next) {
-      const rival = name(next.a === own ? next.b : next.a);
+    if (own && tournament.phase === 'running') {
       const contact = el('section', 'space-y-2 rounded-xl border border-zinc-700 p-4');
-      contact.append(el('h3', 'font-black', `Tu próximo encuentro · ${rival}`), el('p', 'text-sm text-zinc-300', reporting));
-      const link = el('a', 'inline-block font-bold text-emerald-300', 'Coordinar por WhatsApp');
-      link.href = `https://wa.me/?text=${encodeURIComponent(`Hola, ${rival}. ¿Cuándo jugamos nuestro encuentro de ${tournament.title}? ${reporting}`)}`;
-      link.target = '_blank';
-      link.rel = 'noopener noreferrer';
-      contact.append(link);
+      const feedback = el('p', 'text-sm text-emerald-200', contactStatus);
+      feedback.setAttribute('role', 'status');
+      contact.append(el('h3', 'font-black', 'WhatsApp del torneo'));
+      if (next) {
+        const rivalId = next.a === own ? next.b : next.a;
+        const rival = name(rivalId);
+        contact.append(el('p', 'font-bold', `Tu próximo encuentro · ${rival}`), el('p', 'text-sm text-zinc-300', reporting));
+        const whatsapp = whatsappContacts[league];
+        if (whatsapp?.rival === rivalId) {
+          const link = el('a', 'inline-block font-bold text-emerald-300', `Coordinar por WhatsApp · +${whatsapp.telefono}`);
+          link.href = `https://wa.me/${whatsapp.telefono}?text=${encodeURIComponent(`Hola, ${rival}. ¿Cuándo jugamos nuestro encuentro de ${tournament.title}? ${reporting}`)}`;
+          link.target = '_blank';
+          link.rel = 'noopener noreferrer';
+          contact.append(link);
+        } else {
+          contact.append(el('p', 'text-sm text-zinc-300', 'El WhatsApp de tu rival aparecerá cuando lo comparta para este torneo. Si necesitas coordinar antes, avísale al administrador.'));
+        }
+      }
+      contact.append(el('p', 'text-sm text-zinc-300', 'Al compartir tu WhatsApp, solo tus rivales asignados pueden verlo durante sus cruces pendientes.'));
+      const share = el('button', 'rounded-xl border border-emerald-500/40 px-3 py-2 font-bold text-emerald-300', sharingWhatsapp ? 'Dejar de compartir mi WhatsApp' : 'Compartir mi WhatsApp con mis rivales');
+      share.type = 'button';
+      share.addEventListener('click', () => { void update('contacto', { compartirWhatsapp: !sharingWhatsapp }, feedback); });
+      contact.append(share, feedback);
       view.append(contact);
     }
+    view.append(teams);
 
     if (admin) {
       adminMatches.append(el('h3', 'font-bold text-emerald-300', `Resultados · ${leagues[league].name}`));
@@ -412,5 +460,5 @@ export function setupPvpTournament(root: Element) {
   root.addEventListener('pvp:updated', () => { void read(true).catch(() => {}); });
   void read().then(() => { if (!tournament) render(); }).catch(error => { status.textContent = error.message; });
   void read(true).catch(() => {});
-  window.setInterval(() => { if (!document.hidden && !busy) void read().catch(() => {}); }, 15000);
+  window.setInterval(() => { if (!document.hidden && !busy) void read(signedIn).catch(() => {}); }, 15000);
 }
